@@ -1,8 +1,32 @@
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const approvedIndustries = ['residential-construction', 'premium-designer-boutiques'];
+const allowedAttributionKeys = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'gclid',
+  'gbraid',
+  'wbraid',
+  'gad_source',
+  'gad_campaignid',
+];
 
 function safe(value: string) {
   return value.replace(/[<>]/g, '').trim();
+}
+
+function sanitizeAttribution(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, string> = {};
+  for (const key of allowedAttributionKeys) {
+    const val = (raw as Record<string, unknown>)[key];
+    if (typeof val === 'string' && val.trim()) {
+      result[key] = safe(val).slice(0, 200);
+    }
+  }
+  return result;
 }
 
 function industryLabel(industry: string) {
@@ -27,6 +51,11 @@ async function sendLeadEmail(lead: Record<string, string>) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return false;
 
+  const attributionLines = allowedAttributionKeys
+    .filter((key) => lead[key])
+    .map((key) => `${key}: ${lead[key]}`);
+  const attributionBlock = attributionLines.length ? `\n\nAttribution:\n${attributionLines.join('\n')}` : '';
+
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -35,7 +64,7 @@ async function sendLeadEmail(lead: Record<string, string>) {
       to: ['ajithgrowth.consulting@gmail.com'],
       reply_to: lead.email,
       subject: `${lead.industry} growth consultation — ${lead.businessName}`,
-      text: `Industry: ${lead.industry}\nName: ${lead.name}\nBusiness: ${lead.businessName}\nLocation: ${lead.location}\nWebsite: ${lead.website || 'Not provided'}\nEmail: ${lead.email}\nGrowth goal: ${lead.growthGoal}\nCurrent marketing: ${lead.currentMarketing}`,
+      text: `Industry: ${lead.industry}\nName: ${lead.name}\nBusiness: ${lead.businessName}\nLocation: ${lead.location}\nWebsite: ${lead.website || 'Not provided'}\nEmail: ${lead.email}\nGrowth goal: ${lead.growthGoal}\nCurrent marketing: ${lead.currentMarketing}${attributionBlock}`,
     }),
   });
 
@@ -45,13 +74,15 @@ async function sendLeadEmail(lead: Record<string, string>) {
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
 
-  const { industry, name, businessName, location, website, email, growthGoal, currentMarketing } = req.body || {};
+  const { industry, name, businessName, location, website, email, growthGoal, currentMarketing, attribution } = req.body || {};
   const required = [name, businessName, location, email, growthGoal, currentMarketing];
   if (!approvedIndustries.includes(industry) || !required.every((value) => typeof value === 'string' && value.trim()) || !emailPattern.test(email)) {
     return res.status(400).json({ error: 'Please complete all required fields with a valid email.' });
   }
 
-  const lead = {
+  const cleanAttribution = sanitizeAttribution(attribution);
+
+  const lead: Record<string, string> = {
     receivedAt: new Date().toISOString(),
     industry: industryLabel(industry),
     name: safe(name),
@@ -62,6 +93,7 @@ export default async function handler(req: any, res: any) {
     growthGoal: safe(growthGoal),
     currentMarketing: safe(currentMarketing),
     source: 'ajithgrowth.com contact form',
+    ...cleanAttribution,
   };
 
   try {

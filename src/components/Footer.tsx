@@ -11,12 +11,12 @@ export function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-12 mb-16">
           {/* Brand Column */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-4 space-y-4 min-w-0">
             <Link href="/" className="inline-flex items-center gap-3 group focus:outline-none">
-              <div className="w-10 h-10 rounded-lg bg-white text-[#0D1B2A] flex items-center justify-center font-heading font-bold text-lg tracking-wider">
+              <div className="w-10 h-10 rounded-lg bg-white text-[#0D1B2A] flex items-center justify-center font-heading font-bold text-lg tracking-wider shrink-0">
                 AG
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="font-heading font-bold text-xl text-white block">
                   {siteConfig.brandName}
                 </span>
@@ -31,11 +31,11 @@ export function Footer() {
             </p>
 
             <div className="pt-2 text-xs font-supporting text-slate-400 space-y-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Shield className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>16+ Years in Technology & Management</span>
+                <span>16+ Years in Technology &amp; Management</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Phone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <a
                   href={siteConfig.phoneTel}
@@ -45,7 +45,7 @@ export function Footer() {
                   {siteConfig.phone}
                 </a>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <MessageSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <a
                   href={siteConfig.whatsappUrl}
@@ -57,26 +57,25 @@ export function Footer() {
                   WhatsApp: {siteConfig.phone}
                 </a>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                 <a
                   href={siteConfig.emailMailto}
                   onClick={() => trackEvent('email_click', { location: 'footer_brand' })}
-                  className="hover:text-white transition-colors"
+                  className="hover:text-white transition-colors break-all"
                 >
                   {siteConfig.email}
                 </a>
               </div>
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-2 min-w-0">
                 <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-                <span className="leading-relaxed">{siteConfig.address.formatted}</span>
+                <span className="leading-relaxed break-words">{siteConfig.address.formatted}</span>
               </div>
             </div>
           </div>
 
-
           {/* Quick Navigation Links */}
-          <div className="lg:col-span-2 space-y-3">
+          <div className="lg:col-span-2 space-y-3 min-w-0">
             <span className="font-heading font-semibold text-sm text-white tracking-wider uppercase block">
               Navigation
             </span>
@@ -110,7 +109,7 @@ export function Footer() {
           </div>
 
           {/* Core Growth Services Links */}
-          <div className="lg:col-span-3 space-y-3">
+          <div className="lg:col-span-3 space-y-3 min-w-0">
             <span className="font-heading font-semibold text-sm text-white tracking-wider uppercase block">
               Growth Services
             </span>
@@ -131,7 +130,7 @@ export function Footer() {
           </div>
 
           {/* Connect & Consultation */}
-          <div className="lg:col-span-3 space-y-3">
+          <div className="lg:col-span-3 space-y-3 min-w-0">
             <span className="font-heading font-semibold text-sm text-white tracking-wider uppercase block">
               Connect Directly
             </span>
@@ -148,7 +147,7 @@ export function Footer() {
                 <a
                   href={siteConfig.phoneTel}
                   onClick={() => trackEvent('phone_click', { location: 'footer_connect' })}
-                  className="hover:text-white transition-colors flex items-center gap-2"
+                  className="hover:text-white transition-colors flex items-center gap-2 min-w-0"
                 >
                   <Phone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                   <span>{siteConfig.phone}</span>
@@ -158,7 +157,7 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackEvent('whatsapp_click', { location: 'footer_connect' })}
-                  className="hover:text-white transition-colors flex items-center gap-2"
+                  className="hover:text-white transition-colors flex items-center gap-2 min-w-0"
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <span>WhatsApp: {siteConfig.phone}</span>
@@ -166,10 +165,10 @@ export function Footer() {
                 <a
                   href={siteConfig.emailMailto}
                   onClick={() => trackEvent('email_click', { location: 'footer_connect' })}
-                  className="hover:text-white transition-colors flex items-center gap-2"
+                  className="hover:text-white transition-colors flex items-center gap-2 min-w-0"
                 >
                   <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                  <span>{siteConfig.email}</span>
+                  <span className="break-all">{siteConfig.email}</span>
                 </a>
                 {siteConfig.socialProfiles.linkedin ? (
                   <a
@@ -183,7 +182,6 @@ export function Footer() {
                   </a>
                 ) : null}
               </div>
-
             </div>
           </div>
         </div>

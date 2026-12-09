@@ -1,3 +1,5 @@
+import { sanitizeBaseUrl, sanitizeEnvValue } from '../utils/url';
+
 export interface NavItem {
   name: string;
   href: string;
@@ -22,18 +24,19 @@ export interface SocialProfiles {
 }
 
 // Set VITE_SITE_URL on the deployment to the one public canonical domain.
-// Keeping the fallback preserves the currently deployed .com site until that
-// environment value is explicitly changed.
+// Sanitize aggressively so trailing newlines or whitespace in environment
+// variables can never produce malformed URLs in canonicals, sitemaps or schema.
 const configuredSiteUrl =
   (typeof process !== 'undefined' && process.env?.VITE_SITE_URL) ||
   (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SITE_URL) ||
   'https://ajithgrowth.com';
-const canonicalDomain = String(configuredSiteUrl).replace(/\/+$/, '');
+const canonicalDomain = sanitizeBaseUrl(configuredSiteUrl, 'https://ajithgrowth.com');
 const enableLocalBusinessSchema =
-  ((typeof process !== 'undefined' && process.env?.VITE_ENABLE_LOCAL_BUSINESS_SCHEMA) ||
-    (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_ENABLE_LOCAL_BUSINESS_SCHEMA) || '')
-    .toString()
-    .toLowerCase() === 'true';
+  sanitizeEnvValue(
+    (typeof process !== 'undefined' && process.env?.VITE_ENABLE_LOCAL_BUSINESS_SCHEMA) ||
+      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_ENABLE_LOCAL_BUSINESS_SCHEMA) ||
+      ''
+  ).toLowerCase() === 'true';
 
 export const siteConfig = {
   siteName: "Ajith Growth",
@@ -76,7 +79,7 @@ export const siteConfig = {
   } as BusinessAddress,
   founder: {
     name: "Ajith B R",
-    title: "Founder — Ajith Growth",
+    title: "Google Growth Consultant & Founder",
     role: "Founder — Ajith Growth",
     positioning: "Technology • Business • Google Growth",
     experience: "16+ Years in Technology & Management",
@@ -113,10 +116,12 @@ export const siteConfig = {
     twitter: "",
     instagram: "",
   } as SocialProfiles,
-  // Helper to extract only configured, non-empty, valid URLs for sameAs
+  // Helper to extract only configured, non-empty, sanitized URLs for sameAs
   getValidSameAs(): string[] {
     const urls = Object.values(this.socialProfiles);
-    return urls.filter((url): url is string => typeof url === 'string' && url.trim().startsWith('http'));
+    return urls
+      .filter((url): url is string => typeof url === 'string' && sanitizeEnvValue(url).startsWith('http'))
+      .map((url) => sanitizeEnvValue(url));
   },
   socialLinks: {
     email: "mailto:ajithgrowth.consulting@gmail.com",
@@ -140,18 +145,21 @@ export const siteConfig = {
     workingHours: "Open 24/7 (24 hours a day, 7 days a week)",
   },
   analytics: {
-    gaMeasurementId:
+    gaMeasurementId: sanitizeEnvValue(
       (typeof process !== 'undefined' && process.env?.VITE_GA_MEASUREMENT_ID) ||
-      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GA_MEASUREMENT_ID) ||
-      '',
-    gtmId:
+        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GA_MEASUREMENT_ID) ||
+        ''
+    ),
+    gtmId: sanitizeEnvValue(
       (typeof process !== 'undefined' && process.env?.VITE_GTM_ID) ||
-      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GTM_ID) ||
-      '',
-    googleSiteVerification:
+        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GTM_ID) ||
+        ''
+    ),
+    googleSiteVerification: sanitizeEnvValue(
       (typeof process !== 'undefined' && process.env?.VITE_GOOGLE_SITE_VERIFICATION) ||
-      (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GOOGLE_SITE_VERIFICATION) ||
-      '',
+        (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GOOGLE_SITE_VERIFICATION) ||
+        ''
+    ),
   },
   capabilityLine: "Google Ads • Local SEO • Google Business Profile • Landing Pages • Conversion Tracking • AI Search",
 

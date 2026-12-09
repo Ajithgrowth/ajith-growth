@@ -1,7 +1,8 @@
 /**
- * Analytics Readiness Helper
- * Prepares the site for Google Analytics 4, GTM, and Google Ads Conversion Tracking.
- * Dispatches structured events to window.dataLayer or console when configured.
+ * Analytics & Conversion Tracking Helper
+ * Supports Google Analytics 4 (gtag.js), Google Tag Manager (dataLayer),
+ * SPA route-change page_view tracking, and session-scoped campaign attribution
+ * without transmitting PII or firing duplicate events.
  */
 
 import { siteConfig } from '../data/siteConfig';
@@ -25,19 +26,115 @@ export type AnalyticsEventName =
   | 'industry_selection'
   | 'service_cta_click';
 
+export const ATTRIBUTION_PARAMS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'gclid',
+  'gbraid',
+  'wbraid',
+  'gad_source',
+  'gad_campaignid',
+] as const;
+
+export type AttributionParamKey = (typeof ATTRIBUTION_PARAMS)[number];
+export type CampaignAttribution = Partial<Record<AttributionParamKey, string>>;
+
+const ATTRIBUTION_STORAGE_KEY = 'ajith_growth_attribution_v1';
+const CONVERSION_EVENTS = new Set<AnalyticsEventName>([
+  'consultation_cta_click',
+  'whatsapp_click',
+  'phone_click',
+  'email_click',
+  'consultation_form_start',
+  'consultation_form_submit',
+]);
+
+// Defensive PII blocklist so personally identifiable form data is never sent to analytics
+const BLOCKED_PII_KEYS = new Set([
+  'name',
+  'email',
+  'phone',
+  'telephone',
+  'businessName',
+  'business_name',
+  'address',
+  'message',
+]);
+
+let lastTrackedPagePath: string | null = null;
+let initialPageViewHandled = false;
+
+function sanitizeEventProperties(properties?: Record<string, any>): Record<string, any> {
+  if (!properties || typeof properties !== 'object') return {};
+  const clean: Record<string, any> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    if (BLOCKED_PII_KEYS.has(key)) continue;
+    if (value === undefined || value === null || value === '') continue;
+    clean[key] = value;
+  }
+  return clean;
+}
+
+export function captureAttribution(search?: string): CampaignAttribution {
+  if (typeof window === 'undefined') return {};
+  const queryString = typeof search === 'string' ? search : window.location.search;
+  const params = new URLSearchParams(queryString);
+  const incoming: CampaignAttribution = {};
+
+  for (const key of ATTRIBUTION_PARAMS) {
+    const val = params.get(key)?.trim();
+    if (val) {
+      incoming[key] = val.slice(0, 200);
+    }
+  }
+
+  let existing: CampaignAttribution = {};
+  try {
+    const raw = window.sessionStorage.getItem(ATTRIBUTION_STORAGE_KEY);
+    if (raw) existing = JSON.parse(raw) || {};
+  } catch {
+    // Ignore restricted storage environments (private browsing / sandboxed iframes)
+  }
+
+  const merged: CampaignAttribution = { ...existing, ...incoming };
+  if (Object.keys(incoming).length > 0) {
+    try {
+      window.sessionStorage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Non-fatal
+    }
+  }
+  return merged;
+}
+
+export function getAttribution(): CampaignAttribution {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.sessionStorage.getItem(ATTRIBUTION_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as CampaignAttribution) : {};
+  } catch {
+    return {};
+  }
+}
+
 export function initAnalytics() {
   if (typeof window === 'undefined') return;
+
+  captureAttribution(window.location.search);
 
   const gaId = siteConfig.analytics.gaMeasurementId;
   const gtmId = siteConfig.analytics.gtmId;
 
   // Initialize GA4 only if gaMeasurementId is configured and non-empty
-  if (gaId && typeof gaId === 'string' && gaId.trim() !== '') {
+  if (gaId) {
     if (!document.getElementById('ga4-script')) {
       const script = document.createElement('script');
       script.id = 'ga4-script';
       script.async = true;
-      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId.trim())}`;
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`;
       document.head.appendChild(script);
 
       window.dataLayer = window.dataLayer || [];
@@ -46,12 +143,15 @@ export function initAnalytics() {
       };
       window.gtag = gtag;
       gtag('js', new Date());
-      gtag('config', gaId.trim(), { send_page_view: true });
+      // Initial page_view is sent here; subsequent SPA navigations are sent via trackPageView()
+      gtag('config', gaId, { send_page_view: true });
+      initialPageViewHandled = true;
+      lastTrackedPagePath = window.location.pathname + window.location.search;
     }
   }
 
   // Initialize GTM only if gtmId is configured and non-empty
-  if (gtmId && typeof gtmId === 'string' && gtmId.trim() !== '') {
+  if (gtmId) {
     if (!document.getElementById('gtm-script')) {
       const script = document.createElement('script');
       script.id = 'gtm-script';
@@ -60,34 +160,68 @@ export function initAnalytics() {
 new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
 j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','${encodeURIComponent(gtmId.trim())}');`;
+})(window,document,'script','dataLayer','${encodeURIComponent(gtmId)}');`;
       document.head.appendChild(script);
     }
   }
 }
 
-export function trackEvent(eventName: AnalyticsEventName, properties?: Record<string, any>) {
-
+export function trackPageView(path: string, title?: string) {
   if (typeof window === 'undefined') return;
 
-  const eventPayload = {
-    event: eventName,
-    timestamp: new Date().toISOString(),
-    ...properties,
+  const cleanPath = path.split('#')[0] || '/';
+  captureAttribution(cleanPath.includes('?') ? cleanPath.slice(cleanPath.indexOf('?')) : '');
+
+  // Prevent duplicating the initial page_view already sent by gtag('config', ...)
+  if (initialPageViewHandled && lastTrackedPagePath === cleanPath) {
+    return;
+  }
+  lastTrackedPagePath = cleanPath;
+
+  const pagePayload = {
+    page_path: cleanPath,
+    page_location: window.location.href,
+    page_title: title || document.title,
   };
 
-  // Push to GTM dataLayer if present
-  if (Array.isArray(window.dataLayer)) {
-    window.dataLayer.push(eventPayload);
-  }
+  const hasGtm = Boolean(siteConfig.analytics.gtmId);
 
-  // Call gtag if available
   if (typeof window.gtag === 'function') {
-    window.gtag('event', eventName, properties);
+    window.gtag('event', 'page_view', pagePayload);
+  }
+  if (hasGtm && Array.isArray(window.dataLayer)) {
+    window.dataLayer.push({ event: 'virtual_page_view', ...pagePayload });
+  }
+}
+
+export function trackEvent(eventName: AnalyticsEventName, properties?: Record<string, any>) {
+  if (typeof window === 'undefined') return;
+
+  const sanitizedProps = sanitizeEventProperties(properties);
+  const attribution = CONVERSION_EVENTS.has(eventName) ? getAttribution() : {};
+  const mergedProps = {
+    ...attribution,
+    ...sanitizedProps,
+  };
+
+  const hasGtm = Boolean(siteConfig.analytics.gtmId);
+  const hasGtag = typeof window.gtag === 'function';
+
+  // Dispatch to gtag when available; only push structured object to dataLayer
+  // when GTM is configured (or gtag is absent) to prevent duplicate GA4 events.
+  if (hasGtag) {
+    window.gtag!('event', eventName, mergedProps);
+  }
+  if ((hasGtm || !hasGtag) && Array.isArray(window.dataLayer)) {
+    window.dataLayer.push({
+      event: eventName,
+      timestamp: new Date().toISOString(),
+      ...mergedProps,
+    });
   }
 
   // Log in development for auditability
-  if (process.env.NODE_ENV !== 'production') {
-    console.debug(`[Analytics Tracked] ${eventName}`, properties);
+  if (typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production') {
+    console.debug(`[Analytics Tracked] ${eventName}`, mergedProps);
   }
 }

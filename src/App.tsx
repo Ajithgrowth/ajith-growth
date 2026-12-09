@@ -3,7 +3,7 @@ import { RouterProvider, useRouter } from './utils/router';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { initAnalytics } from './utils/analytics';
+import { initAnalytics, trackPageView } from './utils/analytics';
 
 const AboutPage = lazy(() => import('./pages/AboutPage').then((module) => ({ default: module.AboutPage })));
 const ServicesPage = lazy(() => import('./pages/ServicesPage').then((module) => ({ default: module.ServicesPage })));
@@ -28,6 +28,16 @@ function AppContent() {
   useEffect(() => {
     initAnalytics();
   }, []);
+
+  // Track client-side route changes for GA4/GTM (excluding private /admin routes)
+  useEffect(() => {
+    const cleanPath = currentPath.split('?')[0].split('#')[0];
+    if (cleanPath === '/admin' || cleanPath.startsWith('/admin/')) return;
+    const timer = window.setTimeout(() => {
+      trackPageView(currentPath, document.title);
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [currentPath]);
 
   // Scroll handling on navigation
   useEffect(() => {

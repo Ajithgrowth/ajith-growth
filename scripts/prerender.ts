@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getAllSeoRoutes } from '../src/data/seoData.ts';
 import { getAllArticles } from '../src/generated/insights.ts';
-import { siteConfig, SCHEMA_IDS } from '../src/data/siteConfig.ts';
-import { services as siteServices } from '../src/data/services.ts';
+import { siteConfig } from '../src/data/siteConfig.ts';
+import { buildPageSchemaGraph } from '../src/data/schemaBuilder.ts';
+import { normalizeUrl } from '../src/utils/url.ts';
 
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 const BASE_HTML_PATH = path.join(DIST_DIR, 'index.html');
@@ -14,275 +15,77 @@ if (!fs.existsSync(BASE_HTML_PATH)) {
   process.exit(1);
 }
 
-const baseTemplate = fs.readFileSync(BASE_HTML_PATH, 'utf8');
-
-// Combine static routes and individual article routes. Category filtering stays on /insights/.
-const allArticles = getAllArticles();
-const routes = getAllSeoRoutes(allArticles);
-
-function buildSchemaGraph(route: typeof routes[0]) {
-  const validSameAs = siteConfig.getValidSameAs();
-
-  const orgEntity: Record<string, any> = {
-    '@type': ['Organization', 'ProfessionalService'],
-    '@id': SCHEMA_IDS.organization,
-    name: siteConfig.brandName,
-    url: siteConfig.canonicalDomain,
-    logo: `${siteConfig.canonicalDomain}/images/ajith-growth-logo.png`,
-    slogan: siteConfig.primaryTagline,
-    description: siteConfig.heroSupportingCopy,
-    email: siteConfig.email,
-    telephone: siteConfig.phone,
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: siteConfig.address.streetAddress,
-      addressLocality: siteConfig.address.addressLocality,
-      addressRegion: siteConfig.address.addressRegion,
-      postalCode: siteConfig.address.postalCode,
-      addressCountry: siteConfig.address.addressCountry,
-    },
-    audience: {
-      '@type': 'Audience',
-      audienceType: 'Residential Construction Companies and selected Premium Bridal & Designer Boutiques',
-    },
-    founder: {
-      '@type': 'Person',
-      '@id': SCHEMA_IDS.person,
-    },
-    knowsAbout: [
-      'Google Ads',
-      'SEO and Local Search',
-      'Google Business Profile',
-      'Landing Page Optimization',
-      'Conversion Tracking',
-      'GEO and AI Search',
-      'Residential Construction Growth',
-      'Premium Bridal and Designer Boutique Growth',
-    ],
-  };
-
-  if (validSameAs.length > 0) {
-    orgEntity.sameAs = validSameAs;
-  }
-
-  const personEntity: Record<string, any> = {
-    '@type': 'Person',
-    '@id': SCHEMA_IDS.person,
-    name: siteConfig.founder.name,
-    jobTitle: siteConfig.founder.title,
-    worksFor: {
-      '@id': SCHEMA_IDS.organization,
-    },
-    url: `${siteConfig.canonicalDomain}/about`,
-    description: siteConfig.founder.bio,
-    knowsAbout: [
-      'Google Growth Consulting',
-      'Google Ads',
-      'SEO and Local Search',
-      'Google Business Profile Optimization',
-      'Landing Page Optimization',
-      'Conversion Tracking',
-      'GEO and AI Search',
-      'Residential Construction Growth',
-      'Premium Bridal and Designer Boutique Growth',
-    ],
-  };
-
-  if (validSameAs.length > 0) {
-    personEntity.sameAs = validSameAs;
-  }
-
-  const graph: Record<string, any>[] = [
-    orgEntity,
-    personEntity,
-    {
-      '@type': 'WebSite',
-      '@id': SCHEMA_IDS.website,
-      url: siteConfig.canonicalDomain,
-      name: siteConfig.brandName,
-      publisher: {
-        '@id': SCHEMA_IDS.organization,
-      },
-    },
-    {
-      '@type': 'WebPage',
-      '@id': `${route.canonicalUrl}#webpage`,
-      url: route.canonicalUrl,
-      name: route.title,
-      description: route.description,
-      isPartOf: {
-        '@id': SCHEMA_IDS.website,
-      },
-    },
-  ];
-
-  // LocalBusiness is intentionally opt-in: public address and hours must be
-  // approved before this richer local-business markup is emitted.
-  if (route.path === '/contact' && siteConfig.schema.enableLocalBusinessSchema) {
-    graph.push({
-      '@type': 'LocalBusiness',
-      '@id': SCHEMA_IDS.localBusiness,
-      name: siteConfig.brandName,
-      url: siteConfig.canonicalDomain,
-      email: siteConfig.email,
-      telephone: siteConfig.phone,
-      address: {
-        '@type': 'PostalAddress',
-        streetAddress: siteConfig.address.streetAddress,
-        addressLocality: siteConfig.address.addressLocality,
-        addressRegion: siteConfig.address.addressRegion,
-        postalCode: siteConfig.address.postalCode,
-        addressCountry: siteConfig.address.addressCountry,
-      },
-      parentOrganization: {
-        '@id': SCHEMA_IDS.organization,
-      },
-      openingHoursSpecification: [
-        {
-          '@type': 'OpeningHoursSpecification',
-          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-          opens: '00:00',
-          closes: '23:59',
-        },
-      ],
-    });
-  }
-
-  // Services page: Service schemas
-  if (route.path === '/services') {
-    siteServices.forEach((service) => {
-      graph.push({
-        '@type': 'Service',
-        '@id': `${siteConfig.canonicalDomain}/services#${service.id}`,
-        name: service.title,
-        description: service.shortDesc || service.description,
-        serviceType: service.eyebrow || service.title,
-        url: `${siteConfig.canonicalDomain}/services#${service.id}`,
-        provider: {
-          '@type': 'Organization',
-          '@id': SCHEMA_IDS.organization,
-        },
-      });
-    });
-  }
-
-  if (route.breadcrumbs && route.breadcrumbs.length > 0) {
-    graph.push({
-      '@type': 'BreadcrumbList',
-      '@id': `${route.canonicalUrl}#breadcrumb`,
-      itemListElement: route.breadcrumbs.map((crumb, idx) => ({
-        '@type': 'ListItem',
-        position: idx + 1,
-        name: crumb.name,
-        item: crumb.url,
-      })),
-    });
-  }
-
-  if (route.ogType === 'article') {
-    const articlePosting: Record<string, any> = {
-      '@type': 'BlogPosting',
-      '@id': `${route.canonicalUrl}#article`,
-      headline: route.title,
-      description: route.description,
-      datePublished: route.publishedTime,
-      dateModified: route.modifiedTime || route.publishedTime,
-      mainEntityOfPage: {
-        '@type': 'WebPage',
-        '@id': route.canonicalUrl,
-      },
-      author: {
-        '@id': SCHEMA_IDS.person,
-      },
-      publisher: {
-        '@id': SCHEMA_IDS.organization,
-      },
-    };
-
-    if (route.ogImage) {
-      articlePosting.image = {
-        '@type': 'ImageObject',
-        url: route.ogImage,
-        contentUrl: route.ogImage,
-        caption: route.imageAlt || route.title,
-      };
-    }
-
-    if (route.articleSection) {
-      articlePosting.articleSection = route.articleSection;
-    }
-
-    if (route.keywords && route.keywords.length > 0) {
-      articlePosting.keywords = route.keywords.join(', ');
-    }
-
-    graph.push(articlePosting);
-  }
-
-  if (route.faqs && route.faqs.length > 0) {
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': `${route.canonicalUrl}#faq`,
-      mainEntity: route.faqs.map((faq) => ({
-        '@type': 'Question',
-        name: faq.question,
-        acceptedAnswer: {
-          '@type': 'Answer',
-          text: faq.answer,
-        },
-      })),
-    });
-  }
-
-  return {
-    '@context': 'https://schema.org',
-    '@graph': graph,
-  };
+function escapeAttr(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
+const baseTemplate = fs.readFileSync(BASE_HTML_PATH, 'utf8');
+
+// Combine static routes and individual article routes. Category filtering stays on /insights.
+const allArticles = getAllArticles();
+const routes = getAllSeoRoutes(allArticles);
 
 let renderedCount = 0;
 
 for (const route of routes) {
+  const canonicalUrl = normalizeUrl(route.canonicalUrl, siteConfig.canonicalDomain);
+  const ogImage = normalizeUrl(route.ogImage, siteConfig.canonicalDomain);
+  const safeTitle = escapeAttr(route.title);
+  const safeDescription = escapeAttr(route.description);
+  const safeCanonical = escapeAttr(canonicalUrl);
+  const safeOgImage = escapeAttr(ogImage);
+
   let html = baseTemplate;
 
   // 1. Replace <title>
-  html = html.replace(/<title>.*?<\/title>/s, `<title>${route.title}</title>`);
+  html = html.replace(/<title>.*?<\/title>/s, `<title>${safeTitle}</title>`);
 
   // 2. Replace meta description
   html = html.replace(
     /<meta name="description" content=".*?" \/>/s,
-    `<meta name="description" content="${route.description}" />`
+    `<meta name="description" content="${safeDescription}" />`
   );
+
+  // 2b. Ensure robots meta tag is present in initial HTML
+  const robotsTag = '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />';
+  if (/<meta name="robots"[^>]*>/i.test(html)) {
+    html = html.replace(/<meta name="robots"[^>]*>/i, robotsTag);
+  } else {
+    html = html.replace('</head>', `    ${robotsTag}\n  </head>`);
+  }
 
   // 3. Replace canonical
   html = html.replace(
     /<link rel="canonical" href=".*?" \/>/s,
-    `<link rel="canonical" href="${route.canonicalUrl}" />`
+    `<link rel="canonical" href="${safeCanonical}" />`
   );
 
   // 4. Replace og:title
   html = html.replace(
     /<meta property="og:title" content=".*?" \/>/s,
-    `<meta property="og:title" content="${route.title}" />`
+    `<meta property="og:title" content="${safeTitle}" />`
   );
 
   // 5. Replace og:description
   html = html.replace(
     /<meta property="og:description" content=".*?" \/>/s,
-    `<meta property="og:description" content="${route.description}" />`
+    `<meta property="og:description" content="${safeDescription}" />`
   );
 
   // 6. Replace og:url
   html = html.replace(
     /<meta property="og:url" content=".*?" \/>/s,
-    `<meta property="og:url" content="${route.canonicalUrl}" />`
+    `<meta property="og:url" content="${safeCanonical}" />`
   );
 
   // 7. Replace og:image
   html = html.replace(
     /<meta property="og:image" content=".*?" \/>/s,
-    `<meta property="og:image" content="${route.ogImage}" />`
+    `<meta property="og:image" content="${safeOgImage}" />`
   );
 
   // 8. Replace og:type
@@ -294,43 +97,57 @@ for (const route of routes) {
   // 9. Replace twitter tags
   html = html.replace(
     /<meta name="twitter:title" content=".*?" \/>/s,
-    `<meta name="twitter:title" content="${route.title}" />`
+    `<meta name="twitter:title" content="${safeTitle}" />`
   );
   html = html.replace(
     /<meta name="twitter:description" content=".*?" \/>/s,
-    `<meta name="twitter:description" content="${route.description}" />`
+    `<meta name="twitter:description" content="${safeDescription}" />`
   );
   html = html.replace(
     /<meta name="twitter:image" content=".*?" \/>/s,
-    `<meta name="twitter:image" content="${route.ogImage}" />`
+    `<meta name="twitter:image" content="${safeOgImage}" />`
   );
 
-  // 10. Replace JSON-LD schema
-  const schema = buildSchemaGraph(route);
-  const schemaTag = `<script id="page-schema-jsonld" type="application/ld+json">\n${JSON.stringify(schema, null, 2)}\n    </script>`;
+  // 10. Replace JSON-LD schema using unified schemaBuilder
+  const schema = buildPageSchemaGraph({
+    title: route.title,
+    description: route.description,
+    canonicalUrl,
+    ogImage,
+    ogType: route.ogType,
+    publishedTime: route.publishedTime,
+    modifiedTime: route.modifiedTime,
+    breadcrumbs: route.breadcrumbs,
+    faqs: route.faqs,
+    keywords: route.keywords,
+    articleSection: route.articleSection,
+    imageAlt: route.imageAlt,
+    includeLocalBusiness: route.path === '/contact',
+    includeServices: route.path === '/services',
+  });
+  const schemaTag = `<script id="page-schema-jsonld" type="application/ld+json">\n${JSON.stringify(schema, null, 2).replace(/</g, '\\u003c')}\n    </script>`;
   html = html.replace(/<script id="page-schema-jsonld" type="application\/ld\+json">.*?<\/script>/s, schemaTag);
   if (!html.includes('id="page-schema-jsonld"')) {
     html = html.replace(/<script type="application\/ld\+json">.*?<\/script>/s, schemaTag);
   }
 
-  // 10b. Verification & robots tags
-  if (siteConfig.analytics.googleSiteVerification && siteConfig.analytics.googleSiteVerification.trim() !== '') {
-    const gscTag = `<meta name="google-site-verification" content="${siteConfig.analytics.googleSiteVerification.trim()}" />\n  `;
+  // 10b. Google Site Verification meta tag (if configured)
+  if (siteConfig.analytics.googleSiteVerification) {
+    const gscTag = `<meta name="google-site-verification" content="${escapeAttr(siteConfig.analytics.googleSiteVerification)}" />\n  `;
     if (!html.includes('name="google-site-verification"')) {
       html = html.replace('</head>', `  ${gscTag}</head>`);
     }
   }
 
   // 11. Replace noscript content
-
   const noscriptContent = `
     <noscript>
       <header style="background: #0D1B2A; color: #FFFFFF; padding: 2rem 1rem; text-align: center;">
-        <h1 style="font-size: 1.8rem; margin: 0 0 0.5rem 0;">${route.title}</h1>
-        <p style="color: #94A3B8; margin: 0;">Ajith Growth | Technology, Business & Google Growth</p>
+        <h1 style="font-size: 1.8rem; margin: 0 0 0.5rem 0;">${safeTitle}</h1>
+        <p style="color: #94A3B8; margin: 0;">Ajith Growth | Technology, Business &amp; Google Growth</p>
       </header>
       <main style="max-width: 800px; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; line-height: 1.6; color: #1E293B;">
-        <h2>${route.noscriptHeading}</h2>
+        <h2>${escapeAttr(route.noscriptHeading)}</h2>
         ${route.noscriptBody}
       </main>
     </noscript>`;
@@ -354,30 +171,33 @@ for (const route of routes) {
 
 console.log(`prerender.ts: Successfully prerendered ${renderedCount} static routes.`);
 
-// Automated sitemap.xml generation
+// Automated sitemap-static.xml generation (canonical domain sanitized)
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes
   .map((r) => {
-    return `  <url>
-    <loc>${r.canonicalUrl}</loc>
-    ${r.lastmod ? `<lastmod>${r.lastmod}</lastmod>` : ''}
-  </url>`;
+    const loc = normalizeUrl(r.canonicalUrl, siteConfig.canonicalDomain);
+    return `  <url>\n    <loc>${escapeAttr(loc)}</loc>${r.lastmod ? `\n    <lastmod>${escapeAttr(r.lastmod)}</lastmod>` : ''}\n  </url>`;
   })
   .join('\n')}
 </urlset>
 `;
 
-fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
 fs.writeFileSync(path.join(DIST_DIR, 'sitemap-static.xml'), sitemapXml, 'utf8');
+// Remove dist/sitemap.xml if copied from public/ so Vercel's /sitemap.xml -> /api/sitemap
+// rewrite executes dynamically and merges live Supabase CMS articles.
+const distSitemapPath = path.join(DIST_DIR, 'sitemap.xml');
+if (fs.existsSync(distSitemapPath)) {
+  fs.unlinkSync(distSitemapPath);
+}
+
+const robotsContent = `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/\nDisallow: /api/\n\nSitemap: ${siteConfig.canonicalDomain}/sitemap.xml\n`;
+fs.writeFileSync(path.join(DIST_DIR, 'robots.txt'), robotsContent, 'utf8');
+
 if (fs.existsSync(PUBLIC_DIR)) {
   fs.writeFileSync(path.join(PUBLIC_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
   fs.writeFileSync(path.join(PUBLIC_DIR, 'sitemap-static.xml'), sitemapXml, 'utf8');
-  fs.writeFileSync(
-    path.join(PUBLIC_DIR, 'robots.txt'),
-    `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\n\nSitemap: ${siteConfig.canonicalDomain}/sitemap.xml\n`,
-    'utf8',
-  );
+  fs.writeFileSync(path.join(PUBLIC_DIR, 'robots.txt'), robotsContent, 'utf8');
 }
 
-console.log(`prerender.ts: Successfully generated sitemap.xml with ${routes.length} URLs in both dist/ and public/.`);
+console.log(`prerender.ts: Successfully generated sitemap-static.xml (${routes.length} URLs) and robots.txt.`);

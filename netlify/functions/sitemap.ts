@@ -1,21 +1,49 @@
-import { getPublishedArticleEntries, mergeDynamicSitemap } from '../../server/cmsRuntime.js';
+import {
+  getPreferredSiteUrl,
+  getPublishedArticleEntries,
+  getRequestOrigin,
+  mergeDynamicSitemap,
+} from '../../server/cmsRuntime.js';
 
 export async function handler(event: any) {
-  const protocol = event.headers['x-forwarded-proto'] || 'https';
-  const origin = `${protocol}://${event.headers.host}`;
-  const [staticResult, entriesResult] = await Promise.allSettled([
-    fetch(`${origin}/sitemap-static.xml`),
-    getPublishedArticleEntries(),
-  ]);
-  const staticResponse = staticResult.status === 'fulfilled' ? staticResult.value : null;
-  const staticXml = staticResponse?.ok ? await staticResponse.text().catch(() => '') : '';
-  const entries = entriesResult.status === 'fulfilled' ? entriesResult.value : [];
-  return {
-    statusCode: 200,
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
-    },
-    body: mergeDynamicSitemap(staticXml, entries, origin),
-  };
+  const preferredOrigin = getPreferredSiteUrl();
+  const fetchOrigin = getRequestOrigin(event?.headers);
+
+  try {
+    const [staticResult, cmsResult] = await Promise.allSettled([
+      fetch(`${fetchOrigin}/sitemap-static.xml`),
+      getPublishedArticleEntries(),
+    ]);
+
+    const staticXml =
+      staticResult.status === 'fulfilled' && staticResult.value?.ok
+        ? await staticResult.value.text().catch(() => '')
+        : '';
+
+    const cmsPayload =
+      cmsResult.status === 'fulfilled'
+        ? cmsResult.value
+        : { entries: [], cmsStatus: 'degraded' as const };
+
+    return {
+      statusCode: 200,
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+        'X-Sitemap-CMS-Status': cmsPayload.cmsStatus,
+      },
+      body: mergeDynamicSitemap(staticXml, cmsPayload.entries, preferredOrigin),
+    };
+  } catch (error) {
+    console.error('[netlify/sitemap] Unhandled error generating sitemap:', error);
+    return {
+      statusCode: 200,
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+        'X-Sitemap-CMS-Status': 'degraded',
+      },
+      body: mergeDynamicSitemap('', [], preferredOrigin),
+    };
+  }
 }

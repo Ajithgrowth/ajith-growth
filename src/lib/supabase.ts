@@ -1,9 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
+import { sanitizeBaseUrl, sanitizeEnvValue } from '../utils/url';
 
-const configuredUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const configuredPublishableKey =
+const configuredUrl = sanitizeBaseUrl(
+  import.meta.env.VITE_SUPABASE_URL as string | undefined,
+  ''
+);
+const configuredPublishableKey = sanitizeEnvValue(
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
-  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined);
+    (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)
+);
 
 /** True only when the deployment has been configured for its current Supabase project. */
 export const isSupabaseConfigured = Boolean(configuredUrl && configuredPublishableKey);

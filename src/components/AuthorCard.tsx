@@ -35,6 +35,10 @@ export function AuthorCard({ compact = false, className = '', settings }: Author
             <img
               src={author.image}
               alt="Ajith B R, Founder of Ajith Growth"
+              width={44}
+              height={44}
+              loading="lazy"
+              decoding="async"
               onError={() => setImageError(true)}
               className="w-11 h-11 rounded-xl object-cover border border-[#DCE5EE] shadow-xs"
             />
@@ -85,6 +89,10 @@ export function AuthorCard({ compact = false, className = '', settings }: Author
         <img
           src={author.image}
           alt="Ajith B R, Founder of Ajith Growth"
+          width={72}
+          height={72}
+          loading="lazy"
+          decoding="async"
           onError={() => setImageError(true)}
           className="w-18 h-18 rounded-2xl object-cover border border-[#DCE5EE] shrink-0 shadow-xs"
         />

@@ -10,11 +10,17 @@ interface ArticleCardProps {
   key?: string | number;
 }
 
+function getLocalWebpSource(src?: string): string | null {
+  if (!src || !src.startsWith('/images/') || !/\.jpe?g$/i.test(src)) return null;
+  return src.replace(/\.jpe?g$/i, '.webp');
+}
+
 export function ArticleCard({ article, featured = false }: ArticleCardProps) {
   const categoryLabel = getCategoryLabel(article.category);
   const imageAlt = article.featuredImageAlt || article.imageAlt || article.title;
   const dateStr = article.publishedDate || article.publishDate;
   const readingTimeStr = article.readingTime || article.readTime || '5 min read';
+  const webpSource = getLocalWebpSource(article.featuredImage);
 
   const handleClick = () => {
     trackEvent('article_click', {
@@ -28,14 +34,18 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
     return (
       <article className="bg-white rounded-2xl border border-[#DCE5EE] overflow-hidden shadow-sm hover:shadow-md transition-shadow group grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-7 relative h-64 sm:h-80 lg:h-auto overflow-hidden bg-slate-900">
-          <img
-            src={article.featuredImage}
-            alt={imageAlt}
-            width={800}
-            height={500}
-            loading="lazy"
-            className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-          />
+          <picture>
+            {webpSource && <source srcSet={webpSource} type="image/webp" />}
+            <img
+              src={article.featuredImage}
+              alt={imageAlt}
+              width={800}
+              height={500}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+            />
+          </picture>
           <div className="absolute top-4 left-4">
             <span className="px-3 py-1 rounded-md bg-[#0D1B2A]/90 backdrop-blur-sm text-sky-300 text-xs font-supporting font-semibold uppercase tracking-wider border border-slate-700">
               Featured Insight
@@ -55,7 +65,6 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
                 {readingTimeStr}
               </span>
             </div>
-
 
             <h3 className="text-xl sm:text-2xl font-heading font-semibold text-[#0D1B2A] group-hover:text-sky-800 transition-colors mb-3 leading-snug">
               <Link href={`/insights/${article.slug}`} onClick={handleClick}>
@@ -92,20 +101,23 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
     <article className="bg-white rounded-xl border border-[#DCE5EE] overflow-hidden shadow-xs hover:shadow-md transition-all group flex flex-col justify-between h-full">
       <div>
         <div className="relative h-48 w-full overflow-hidden bg-slate-900">
-          <img
-            src={article.featuredImage}
-            alt={imageAlt}
-            width={600}
-            height={380}
-            loading="lazy"
-            className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-          />
+          <picture>
+            {webpSource && <source srcSet={webpSource} type="image/webp" />}
+            <img
+              src={article.featuredImage}
+              alt={imageAlt}
+              width={600}
+              height={380}
+              loading="lazy"
+              decoding="async"
+              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
+            />
+          </picture>
           <div className="absolute top-3 left-3">
             <span className="px-2.5 py-0.5 rounded bg-white/95 text-[#0D1B2A] text-[11px] font-supporting font-semibold uppercase tracking-wider shadow-xs">
               {categoryLabel}
             </span>
           </div>
-
         </div>
 
         <div className="p-5 sm:p-6">

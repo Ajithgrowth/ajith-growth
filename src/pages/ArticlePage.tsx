@@ -247,7 +247,7 @@ export function ArticlePage({ slug }: ArticlePageProps) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 overflow-x-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           {/* Main Article Column */}
-          <article className="lg:col-span-8 min-w-0 bg-white p-6 sm:p-10 rounded-2xl border border-[#DCE5EE] shadow-xs">
+          <article className="lg:col-span-8 min-w-0 overflow-hidden bg-white p-6 sm:p-10 rounded-2xl border border-[#DCE5EE] shadow-xs">
             {/* 4. Quick Summary (Populated from summary[]) */}
             {article.summary && article.summary.length > 0 && (
               <div className="bg-[#F3F7FB] border border-[#DCE5EE] rounded-xl p-6 mb-8">
@@ -366,6 +366,22 @@ export function ArticlePage({ slug }: ArticlePageProps) {
                     >
                       {children}
                     </blockquote>
+                  ),
+                  pre: ({ children, ...props }) => (
+                    <pre
+                      className="overflow-x-auto max-w-full my-6 rounded-xl bg-slate-900 p-4 text-xs sm:text-sm text-slate-100 leading-relaxed"
+                      {...props}
+                    >
+                      {children}
+                    </pre>
+                  ),
+                  code: ({ children, className, ...props }) => (
+                    <code
+                      className={`${className || ''} break-words`}
+                      {...props}
+                    >
+                      {children}
+                    </code>
                   ),
                   table: ({ children, ...props }) => (
                     <div className="overflow-x-auto my-6 border border-[#DCE5EE] rounded-xl">
@@ -553,6 +569,7 @@ export function ArticlePage({ slug }: ArticlePageProps) {
         <div className="max-w-md mx-auto flex items-center gap-2.5">
           <Link
             href={globalSettings.primaryCtaUrl || '/contact'}
+            onClick={() => trackEvent('consultation_cta_click', { location: 'article_sticky_bar', article: article.slug })}
             className="flex-1 py-2.5 px-4 rounded-xl bg-[#0D1B2A] text-white text-xs font-supporting font-semibold uppercase tracking-wider text-center shadow-xs hover:bg-sky-900 transition-colors"
           >
             {globalSettings.primaryCtaText}
