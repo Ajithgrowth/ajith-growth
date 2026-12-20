@@ -4,4 +4,4 @@ Disallow: /admin
 Disallow: /admin/
 Disallow: /api/
 
-Sitemap: https://ajithgrowth.com/sitemap.xml
+Sitemap: https://www.ajithgrowth.com/sitemap.xml

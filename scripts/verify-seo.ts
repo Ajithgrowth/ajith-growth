@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  DEFAULT_SITE_URL,
+  normalizeUrl,
+  sanitizeBaseUrl,
+  sanitizeEnvValue,
+} from '../src/utils/url.ts';
+import {
+  injectArticleSeo,
+  mergeDynamicSitemap,
+  renderMarkdownToSemanticHtml,
+} from '../server/cmsRuntime.ts';
+import { buildPageSchemaGraph } from '../src/data/schemaBuilder.ts';
+
+let passed = 0;
+
+function test(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+console.log('Running Ajith Growth SEO & Implementation Verification Suite...\n');
+
+// ---------------------------------------------------------------------------
+// 1. Centralized URL Hygiene (Module B2 & B4)
+// ---------------------------------------------------------------------------
+test('strips trailing newline, CR, and whitespace from base URL', () => {
+  assert.equal(sanitizeBaseUrl('https://www.ajithgrowth.com\n'), 'https://www.ajithgrowth.com');
+  assert.equal(sanitizeBaseUrl('  https://ajithgrowth.com\r\n  '), 'https://ajithgrowth.com');
+  assert.equal(sanitizeBaseUrl('https://www.ajithgrowth.com\\n'), 'https://www.ajithgrowth.com');
+  assert.equal(sanitizeBaseUrl('https://www.ajithgrowth.com%0A'), 'https://www.ajithgrowth.com');
+});
+
+test('falls back safely on invalid or missing base URLs', () => {
+  assert.equal(sanitizeBaseUrl(''), DEFAULT_SITE_URL);
+  assert.equal(sanitizeBaseUrl(undefined), DEFAULT_SITE_URL);
+  assert.equal(sanitizeBaseUrl('javascript:alert(1)'), DEFAULT_SITE_URL);
+  assert.equal(sanitizeBaseUrl('not-a-valid-url'), DEFAULT_SITE_URL);
+});
+
+test('normalizes paths, duplicate slashes, trailing slashes, and entity fragments', () => {
+  assert.equal(
+    normalizeUrl('/insights//generative-engine-optimization-ai-search-builders/', 'https://www.ajithgrowth.com\n'),
+    'https://www.ajithgrowth.com/insights/generative-engine-optimization-ai-search-builders'
+  );
+  assert.equal(
+    normalizeUrl('/images//ajith-growth-logo.png', 'https://www.ajithgrowth.com'),
+    'https://www.ajithgrowth.com/images/ajith-growth-logo.png'
+  );
+  assert.equal(
+    normalizeUrl('/#organization', 'https://www.ajithgrowth.com'),
+    'https://www.ajithgrowth.com/#organization'
+  );
+  assert.equal(
+    normalizeUrl('/about/', 'https://www.ajithgrowth.com'),
+    'https://www.ajithgrowth.com/about'
+  );
+  assert.equal(
+    normalizeUrl('javascript:alert(1)', 'https://www.ajithgrowth.com'),
+    'https://www.ajithgrowth.com'
+  );
+});
+
+test('sanitizeEnvValue strips literal and raw control characters', () => {
+  assert.equal(sanitizeEnvValue('G-TEST12345\\n\r\n'), 'G-TEST12345');
+  assert.equal(sanitizeEnvValue(null), '');
+});
+
+// ---------------------------------------------------------------------------
+// 2. Dynamic Sitemap & CMS Synchronization (Module C2, C4, C5)
+// ---------------------------------------------------------------------------
+const sampleStaticXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.ajithgrowth.com</loc><lastmod>2026-10-16</lastmod></url>
+  <url><loc>https://www.ajithgrowth.com/about</loc><lastmod>2026-11-26</lastmod></url>
+  <url><loc>https://www.ajithgrowth.com/insights/old-static-article</loc><lastmod>2026-10-16</lastmod></url>
+</urlset>`;
+
+test('sitemap excludes unpublished/deleted/noindex articles when CMS is healthy', () => {
+  const xml = mergeDynamicSitemap(
+    sampleStaticXml,
+    [
+      { slug: 'new-cms-article', updated_at: '2026-12-20T10:00:00Z' },
+      { slug: 'generative-engine-optimization-ai-search-builders', published_at: '2026-10-16T00:00:00Z' },
+    ],
+    'https://www.ajithgrowth.com\n',
+    'ok'
+  );
+  assert.ok(xml.includes('<loc>https://www.ajithgrowth.com/insights/new-cms-article</loc>'));
+  assert.ok(xml.includes('<lastmod>2026-12-20</lastmod>'));
+  assert.ok(!xml.includes('old-static-article'), 'Unpublished/removed static article must be excluded when CMS is ok');
+  assert.ok(!xml.includes('\n/'), 'No newline characters allowed in sitemap URLs');
+});
+
+test('sitemap falls back to static articles when CMS is degraded', () => {
+  const xml = mergeDynamicSitemap(sampleStaticXml, [], 'https://www.ajithgrowth.com', 'degraded');
+  assert.ok(xml.includes('old-static-article'), 'Fallback sitemap must retain static articles during DB degradation');
+});
+
+// ---------------------------------------------------------------------------
+// 3. Initial HTML Rendering & Article SEO Injection (Module D2, D3, F5)
+// ---------------------------------------------------------------------------
+test('renderMarkdownToSemanticHtml converts headings, lists, links cleanly without XSS', () => {
+  const html = renderMarkdownToSemanticHtml(
+    '## Section Title\n\nParagraph with [internal link](/services#local-seo) and **bold**.\n\n- Item 1\n- Item 2\n\n<script>alert(1)</script>'
+  );
+  assert.ok(html.includes('<h2>Section Title</h2>'));
+  assert.ok(html.includes('<a href="/services#local-seo">internal link</a>'));
+  assert.ok(html.includes('<strong>bold</strong>'));
+  assert.ok(html.includes('<ul>\n<li>Item 1</li>'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+});
+
+test('injectArticleSeo populates #root with semantic article HTML and clean JSON-LD', () => {
+  const shell = '<!doctype html><html><head><title>Home</title></head><body><div id="root"></div><noscript>old</noscript></body></html>';
+  const html = injectArticleSeo(
+    shell,
+    {
+      title: 'Test Builder Article',
+      slug: 'test-builder-article',
+      excerpt: 'Clear summary for builders.',
+      quick_summary: '- First point\n- Second point',
+      content: '## Why It Matters\n\nBuilders need clean [Local SEO](/services#local-seo).',
+      featured_image: '/images/article-local-seo.jpg',
+      published_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-15T00:00:00Z',
+      noindex: false,
+      faqs: [{ question: 'Does it work?', answer: 'Yes, measurably.' }],
+    },
+    'https://www.ajithgrowth.com\n'
+  );
+  assert.ok(html.includes('<link rel="canonical" href="https://www.ajithgrowth.com/insights/test-builder-article" />'));
+  assert.ok(html.includes('content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"'));
+  assert.ok(html.includes('<h1>Test Builder Article</h1>'));
+  assert.ok(html.includes('<h2>Why It Matters</h2>'));
+  assert.ok(html.includes('<a href="/services#local-seo">Local SEO</a>'));
+  assert.ok(!html.includes('ajithgrowth.com\\n'));
+  assert.ok(!html.includes('<div id="root"></div>'), '#root must not be empty in initial HTML');
+
+  const ldMatch = html.match(/<script id="page-schema-jsonld" type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ldMatch, 'JSON-LD script must exist');
+  const parsed = JSON.parse(ldMatch[1]);
+  const blogPosting = parsed['@graph'].find((n: any) => n['@type'] === 'BlogPosting');
+  assert.ok(blogPosting, 'BlogPosting entity must exist');
+  assert.equal(blogPosting.url, 'https://www.ajithgrowth.com/insights/test-builder-article');
+});
+
+// ---------------------------------------------------------------------------
+// 4. Page-Specific Structured Data (Module F4)
+// ---------------------------------------------------------------------------
+test('schemaBuilder emits AboutPage, ContactPage, CollectionPage+ItemList, and industry Services', () => {
+  const about = buildPageSchemaGraph({
+    title: 'About',
+    description: 'About Ajith',
+    canonicalUrl: '/about',
+    pageType: 'AboutPage',
+  });
+  assert.ok(about['@graph'].some((n: any) => n['@type'] === 'AboutPage'));
+
+  const contact = buildPageSchemaGraph({
+    title: 'Contact',
+    description: 'Contact Ajith',
+    canonicalUrl: '/contact',
+    pageType: 'ContactPage',
+  });
+  assert.ok(contact['@graph'].some((n: any) => n['@type'] === 'ContactPage'));
+
+  const insights = buildPageSchemaGraph({
+    title: 'Insights',
+    description: 'Insights',
+    canonicalUrl: '/insights',
+    pageType: 'CollectionPage',
+    collectionItems: [{ name: 'Article 1', url: '/insights/article-1' }],
+  });
+  assert.ok(insights['@graph'].some((n: any) => n['@type'] === 'CollectionPage'));
+  assert.ok(insights['@graph'].some((n: any) => n['@type'] === 'ItemList'));
+
+  const construction = buildPageSchemaGraph({
+    title: 'Construction',
+    description: 'Construction',
+    canonicalUrl: '/industries/construction',
+    industryServices: 'construction',
+  });
+  assert.ok(construction['@graph'].filter((n: any) => n['@type'] === 'Service').length >= 3);
+});
+
+// ---------------------------------------------------------------------------
+// 5. Built dist/ Output Verification (Module K1)
+// ---------------------------------------------------------------------------
+const distDir = path.resolve(process.cwd(), 'dist');
+if (fs.existsSync(path.join(distDir, 'index.html'))) {
+  const expectedSixSlugs = [
+    'generative-engine-optimization-ai-search-builders',
+    'conversion-tracking-custom-builders-offline-crm',
+    'high-ticket-remodeling-landing-page-architecture',
+    'google-business-profile-ranking-signals-contractors',
+    'local-seo-framework-custom-home-builders',
+    'google-ads-residential-construction-cost-per-lead',
+  ];
+
+  test('dist/sitemap-static.xml contains all 6 existing articles and clean URLs', () => {
+    const sm = fs.readFileSync(path.join(distDir, 'sitemap-static.xml'), 'utf8');
+    for (const slug of expectedSixSlugs) {
+      assert.ok(sm.includes(`/insights/${slug}</loc>`), `Missing slug in sitemap-static.xml: ${slug}`);
+    }
+    assert.ok(!sm.includes('\\n'), 'No escaped newlines in sitemap');
+    assert.ok(!fs.existsSync(path.join(distDir, 'sitemap.xml')), 'dist/sitemap.xml must not shadow /api/sitemap rewrite');
+  });
+
+  test('all 6 prerendered article HTML files have non-empty #root, valid JSON-LD, and zero raw Markdown', () => {
+    for (const slug of expectedSixSlugs) {
+      const html = fs.readFileSync(path.join(distDir, 'insights', slug, 'index.html'), 'utf8');
+      assert.ok(!html.includes('<div id="root"></div>'), `${slug}: #root must be populated`);
+      assert.ok(html.includes('name="robots" content="index, follow'), `${slug}: missing robots meta`);
+      assert.ok(!html.includes('## '), `${slug}: raw markdown heading leaked in initial HTML`);
+      const ldMatch = html.match(/<script id="page-schema-jsonld" type="application\/ld\+json">([\s\S]*?)<\/script>/);
+      assert.ok(ldMatch, `${slug}: missing JSON-LD`);
+      const parsed = JSON.parse(ldMatch[1]);
+      assert.ok(parsed['@graph'].some((n: any) => n['@type'] === 'BlogPosting' && Boolean(n.url)));
+    }
+  });
+}
+
+console.log(`\nAll ${passed} SEO verification tests passed.`);

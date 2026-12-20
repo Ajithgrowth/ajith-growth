@@ -12,12 +12,20 @@ export interface SchemaFaqItem {
   answer: string;
 }
 
+export interface SchemaCollectionItem {
+  name: string;
+  url: string;
+}
+
+export type SchemaPageType = 'WebPage' | 'AboutPage' | 'ContactPage' | 'CollectionPage';
+
 export interface PageSchemaInput {
   title: string;
   description: string;
   canonicalUrl: string;
   ogImage?: string;
   ogType?: 'website' | 'article';
+  pageType?: SchemaPageType;
   publishedTime?: string;
   modifiedTime?: string;
   breadcrumbs?: SchemaBreadcrumbItem[];
@@ -27,6 +35,8 @@ export interface PageSchemaInput {
   imageAlt?: string;
   includeLocalBusiness?: boolean;
   includeServices?: boolean;
+  industryServices?: 'construction' | 'boutiques';
+  collectionItems?: SchemaCollectionItem[];
 }
 
 export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any> {
@@ -34,6 +44,7 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
   const resolvedCanonical = normalizeUrl(input.canonicalUrl, baseUrl);
   const resolvedOgImage = input.ogImage ? normalizeUrl(input.ogImage, baseUrl) : undefined;
   const validSameAs = siteConfig.getValidSameAs();
+  const pageType: SchemaPageType = input.pageType || 'WebPage';
 
   const orgEntity: Record<string, any> = {
     '@type': ['Organization', 'ProfessionalService'],
@@ -110,6 +121,28 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
     personEntity.sameAs = validSameAs;
   }
 
+  const webPageEntity: Record<string, any> = {
+    '@type': pageType,
+    '@id': `${resolvedCanonical}#webpage`,
+    url: resolvedCanonical,
+    name: input.title,
+    description: input.description,
+    isPartOf: {
+      '@id': SCHEMA_IDS.website,
+    },
+    about: {
+      '@id': SCHEMA_IDS.organization,
+    },
+  };
+
+  if (pageType === 'AboutPage') {
+    webPageEntity.mainEntity = { '@id': SCHEMA_IDS.person };
+  } else if (pageType === 'ContactPage') {
+    webPageEntity.mainEntity = { '@id': SCHEMA_IDS.organization };
+  } else if (pageType === 'CollectionPage' && input.collectionItems && input.collectionItems.length > 0) {
+    webPageEntity.mainEntity = { '@id': `${resolvedCanonical}#itemlist` };
+  }
+
   const graph: Record<string, any>[] = [
     orgEntity,
     personEntity,
@@ -122,20 +155,22 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
         '@id': SCHEMA_IDS.organization,
       },
     },
-    {
-      '@type': 'WebPage',
-      '@id': `${resolvedCanonical}#webpage`,
-      url: resolvedCanonical,
-      name: input.title,
-      description: input.description,
-      isPartOf: {
-        '@id': SCHEMA_IDS.website,
-      },
-      about: {
-        '@id': SCHEMA_IDS.organization,
-      },
-    },
+    webPageEntity,
   ];
+
+  if (pageType === 'CollectionPage' && input.collectionItems && input.collectionItems.length > 0) {
+    graph.push({
+      '@type': 'ItemList',
+      '@id': `${resolvedCanonical}#itemlist`,
+      name: 'Ajith Growth Insights',
+      itemListElement: input.collectionItems.map((item, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        name: item.name,
+        url: normalizeUrl(item.url, baseUrl),
+      })),
+    });
+  }
 
   // LocalBusiness is intentionally opt-in until public address & hours are explicitly approved.
   if (input.includeLocalBusiness && siteConfig.schema.enableLocalBusinessSchema) {
@@ -190,6 +225,74 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
     });
   }
 
+  if (input.industryServices === 'construction') {
+    const constructionServices = [
+      {
+        id: 'google-ads',
+        name: 'Google Ads for Residential Construction',
+        description: 'High-intent Google Ads strategy and management helping residential construction companies attract qualified homeowners.',
+      },
+      {
+        id: 'local-seo',
+        name: 'Local SEO & Google Business Profile for Builders',
+        description: 'Local search visibility, service-area optimization, and Google Business Profile management for custom home builders and contractors.',
+      },
+      {
+        id: 'conversion-tracking',
+        name: 'Landing Pages & Conversion Tracking for Construction',
+        description: 'Conversion-focused landing pages and closed-loop call, form, and WhatsApp tracking for residential construction leads.',
+      },
+    ];
+    constructionServices.forEach((svc) => {
+      graph.push({
+        '@type': 'Service',
+        '@id': normalizeUrl(`/industries/construction#${svc.id}`, baseUrl),
+        name: svc.name,
+        description: svc.description,
+        serviceType: 'Residential Construction Google Growth Consulting',
+        url: normalizeUrl(`/services#${svc.id}`, baseUrl),
+        provider: { '@id': SCHEMA_IDS.organization },
+        audience: {
+          '@type': 'Audience',
+          audienceType: 'Residential Construction Companies, Custom Home Builders and Residential Contractors',
+        },
+      });
+    });
+  } else if (input.industryServices === 'boutiques') {
+    const boutiqueServices = [
+      {
+        id: 'google-ads',
+        name: 'Google Ads for Premium Bridal & Designer Boutiques',
+        description: 'Search visibility and campaign strategy connecting premium bridal and designer boutiques with high-intent local shoppers.',
+      },
+      {
+        id: 'local-seo',
+        name: 'Local Search & Google Business Profile for Boutiques',
+        description: 'Google Search and Maps optimization to present collections, appointments, and boutique identity clearly.',
+      },
+      {
+        id: 'landing-pages',
+        name: 'Enquiry Journey & Conversion Tracking for Boutiques',
+        description: 'Clearer website enquiry paths, WhatsApp/call tracking, and measurable search-to-appointment attribution.',
+      },
+    ];
+    boutiqueServices.forEach((svc) => {
+      graph.push({
+        '@type': 'Service',
+        '@id': normalizeUrl(`/industries/boutiques#${svc.id}`, baseUrl),
+        name: svc.name,
+        description: svc.description,
+        serviceType: 'Premium Bridal & Designer Boutique Google Growth Consulting',
+        url: normalizeUrl(`/services#${svc.id}`, baseUrl),
+        provider: { '@id': SCHEMA_IDS.organization },
+        audience: {
+          '@type': 'Audience',
+          audienceType: 'Selected Premium Bridal, Designer and Couture Boutiques',
+        },
+      });
+    });
+  }
+
   if (input.breadcrumbs && input.breadcrumbs.length > 0) {
     graph.push({
       '@type': 'BreadcrumbList',
@@ -207,6 +310,7 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
     const articlePosting: Record<string, any> = {
       '@type': 'BlogPosting',
       '@id': `${resolvedCanonical}#article`,
+      url: resolvedCanonical,
       headline: input.title,
       description: input.description,
       datePublished: input.publishedTime,

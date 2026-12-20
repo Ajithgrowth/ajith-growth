@@ -115,6 +115,7 @@ for (const route of routes) {
     canonicalUrl,
     ogImage,
     ogType: route.ogType,
+    pageType: route.pageType,
     publishedTime: route.publishedTime,
     modifiedTime: route.modifiedTime,
     breadcrumbs: route.breadcrumbs,
@@ -124,6 +125,8 @@ for (const route of routes) {
     imageAlt: route.imageAlt,
     includeLocalBusiness: route.path === '/contact',
     includeServices: route.path === '/services',
+    industryServices: route.industryServices,
+    collectionItems: route.collectionItems,
   });
   const schemaTag = `<script id="page-schema-jsonld" type="application/ld+json">\n${JSON.stringify(schema, null, 2).replace(/</g, '\\u003c')}\n    </script>`;
   html = html.replace(/<script id="page-schema-jsonld" type="application\/ld\+json">.*?<\/script>/s, schemaTag);
@@ -139,19 +142,16 @@ for (const route of routes) {
     }
   }
 
-  // 11. Replace noscript content
-  const noscriptContent = `
-    <noscript>
-      <header style="background: #0D1B2A; color: #FFFFFF; padding: 2rem 1rem; text-align: center;">
-        <h1 style="font-size: 1.8rem; margin: 0 0 0.5rem 0;">${safeTitle}</h1>
-        <p style="color: #94A3B8; margin: 0;">Ajith Growth | Technology, Business &amp; Google Growth</p>
-      </header>
-      <main style="max-width: 800px; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; line-height: 1.6; color: #1E293B;">
-        <h2>${escapeAttr(route.noscriptHeading)}</h2>
-        ${route.noscriptBody}
-      </main>
-    </noscript>`;
-  html = html.replace(/<noscript>.*?<\/noscript>/s, noscriptContent);
+  // 11. Inject crawler-accessible semantic HTML directly into <div id="root">
+  // (createRoot in src/main.tsx cleanly replaces #root on mount with zero hydration mismatch).
+  const initialRootHtml = `<div id="root"><header style="background:#0D1B2A;color:#FFFFFF;padding:2rem 1rem;text-align:center;"><h1 style="font-size:1.8rem;margin:0 0 0.5rem 0;">${escapeAttr(route.noscriptHeading)}</h1><p style="color:#94A3B8;margin:0;">Ajith Growth | Technology, Business &amp; Google Growth</p></header><main id="main-content" style="max-width:860px;margin:2rem auto;padding:0 1rem;font-family:Inter,sans-serif;line-height:1.7;color:#1E293B;">${route.noscriptBody}</main></div>`;
+  html = html.replace(/<div id="root">.*?<\/div>/s, initialRootHtml);
+
+  // Keep <noscript> lightweight so content is not duplicated
+  html = html.replace(
+    /<noscript>.*?<\/noscript>/s,
+    '<noscript><p>JavaScript enhances interactive navigation on Ajith Growth.</p></noscript>'
+  );
 
   // Determine output path
   let targetFile: string;

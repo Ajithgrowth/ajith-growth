@@ -179,14 +179,19 @@ export function ArticlePage({ slug }: ArticlePageProps) {
       {/* 1. Featured Image */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 mb-8">
         <div className="rounded-2xl overflow-hidden shadow-lg border border-[#DCE5EE] bg-slate-900">
-          <img
-            src={article.featuredImage}
-            alt={article.featuredImageAlt || article.title}
-            width={1200}
-            height={700}
-            fetchPriority="high"
-            className="w-full h-auto object-cover max-h-[500px]"
-          />
+          <picture>
+            {article.featuredImage.startsWith('/images/') && article.featuredImage.endsWith('.jpg') && (
+              <source srcSet={article.featuredImage.replace(/\.jpg$/, '.webp')} type="image/webp" />
+            )}
+            <img
+              src={article.featuredImage}
+              alt={article.featuredImageAlt || article.title}
+              width={1200}
+              height={700}
+              fetchPriority="high"
+              className="w-full h-auto object-cover max-h-[500px]"
+            />
+          </picture>
         </div>
         {article.featuredImageAlt && (
           <p className="text-[11px] font-supporting text-[#64748B] text-center mt-2 italic">

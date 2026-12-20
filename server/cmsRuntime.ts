@@ -1,15 +1,24 @@
-const DEFAULT_SITE_URL = 'https://ajithgrowth.com';
+const DEFAULT_SITE_URL = 'https://www.ajithgrowth.com';
 const CONTROL_AND_WHITESPACE_RE = /[\u0000-\u001F\u007F\s]+/g;
+const LITERAL_ESCAPED_CTRL_RE = /\\+[rnt]/gi;
+const ENCODED_CTRL_RE = /%(?:0[9ad]|7f)/gi;
 
 export function sanitizeEnvValue(value?: string | null): string {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\r\n\t\u0000-\u001F\u007F]+/g, '').trim();
+  return value
+    .replace(LITERAL_ESCAPED_CTRL_RE, '')
+    .replace(/[\r\n\t\u0000-\u001F\u007F]+/g, '')
+    .trim();
 }
 
 export function sanitizeBaseUrl(rawUrl?: string | null, fallback = DEFAULT_SITE_URL): string {
-  const cleaned = typeof rawUrl === 'string'
-    ? rawUrl.replace(CONTROL_AND_WHITESPACE_RE, '')
-    : '';
+  const cleaned =
+    typeof rawUrl === 'string'
+      ? rawUrl
+          .replace(LITERAL_ESCAPED_CTRL_RE, '')
+          .replace(ENCODED_CTRL_RE, '')
+          .replace(CONTROL_AND_WHITESPACE_RE, '')
+      : '';
   const candidate = cleaned || fallback;
 
   try {
@@ -26,14 +35,25 @@ export function sanitizeBaseUrl(rawUrl?: string | null, fallback = DEFAULT_SITE_
 export function normalizeUrl(pathOrUrl?: string | null, baseUrl = DEFAULT_SITE_URL): string {
   const cleanBase = sanitizeBaseUrl(baseUrl);
   if (!pathOrUrl || typeof pathOrUrl !== 'string') return cleanBase;
-  const cleaned = pathOrUrl.replace(/[\r\n\t\u0000-\u001F\u007F]+/g, '').trim();
+  const cleaned = pathOrUrl
+    .replace(LITERAL_ESCAPED_CTRL_RE, '')
+    .replace(/[\r\n\t\u0000-\u001F\u007F]+/g, '')
+    .trim();
   if (!cleaned) return cleanBase;
+  if (/^(?:javascript|data|vbscript):/i.test(cleaned)) return cleanBase;
 
   try {
-    const resolved = /^https?:\/\//i.test(cleaned)
+    const isAbsolute = /^https?:\/\//i.test(cleaned);
+    const resolved = isAbsolute
       ? new URL(cleaned)
-      : new URL(cleaned.startsWith('/') ? cleaned : `/${cleaned}`, `${cleanBase}/`);
-    const pathname = resolved.pathname === '/' ? '' : resolved.pathname.replace(/\/+$/, '');
+      : new URL(cleaned.startsWith('/') || cleaned.startsWith('#') ? cleaned : `/${cleaned}`, `${cleanBase}/`);
+    const collapsedPath = resolved.pathname.replace(/\/{2,}/g, '/');
+    const pathname =
+      collapsedPath === '/'
+        ? resolved.hash
+          ? '/'
+          : ''
+        : collapsedPath.replace(/\/+$/, '');
     return `${resolved.protocol}//${resolved.host}${pathname}${resolved.search}${resolved.hash}`;
   } catch {
     return cleanBase;
@@ -85,8 +105,13 @@ export interface SitemapFetchResult {
   error?: string;
 }
 
-export async function getPublishedArticleRecord(slug: string): Promise<any | null> {
-  if (!isServerSupabaseConfigured) return null;
+export interface ArticleLookupResult {
+  article: any | null;
+  status: 'ok' | 'not_found' | 'unconfigured' | 'degraded';
+}
+
+export async function getPublishedArticleRecord(slug: string): Promise<ArticleLookupResult> {
+  if (!isServerSupabaseConfigured) return { article: null, status: 'unconfigured' };
   try {
     const query = new URL('/rest/v1/published_articles', SUPABASE_URL);
     query.searchParams.set('select', '*');
@@ -95,13 +120,14 @@ export async function getPublishedArticleRecord(slug: string): Promise<any | nul
     const response = await fetch(query, { headers: supabaseHeaders });
     if (!response.ok) {
       console.error(`[cmsRuntime] getPublishedArticleRecord failed (${response.status}) for slug=${slug}`);
-      return null;
+      return { article: null, status: 'degraded' };
     }
     const rows = await response.json();
-    return Array.isArray(rows) ? rows[0] || null : null;
+    const record = Array.isArray(rows) ? rows[0] || null : null;
+    return record ? { article: record, status: 'ok' } : { article: null, status: 'not_found' };
   } catch (error) {
     console.error(`[cmsRuntime] getPublishedArticleRecord threw for slug=${slug}`, error);
-    return null;
+    return { article: null, status: 'degraded' };
   }
 }
 
@@ -158,11 +184,164 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#039;');
 }
 
+function sanitizeHref(rawHref: string): string {
+  const trimmed = rawHref.trim();
+  if (!trimmed || /^(?:javascript|data|vbscript):/i.test(trimmed)) return '#';
+  return escapeHtml(trimmed);
+}
+
+function renderInlineMarkdown(text: string): string {
+  let out = escapeHtml(text);
+  // Links [label](url)
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label, url) => {
+    return `<a href="${sanitizeHref(url)}">${label}</a>`;
+  });
+  // Bold **text** or __text__
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  // Italic *text*
+  out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+  // Inline code `code`
+  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  return out;
+}
+
+/**
+ * Converts article Markdown into clean, XSS-safe semantic HTML for initial
+ * crawler-accessible HTML inside <div id="root"> (no raw Markdown leakage).
+ */
+export function renderMarkdownToSemanticHtml(markdown?: string | null): string {
+  if (!markdown || typeof markdown !== 'string') return '';
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+  const htmlBlocks: string[] = [];
+  let inUl = false;
+  let inOl = false;
+  let inCode = false;
+  let codeLines: string[] = [];
+  let paraLines: string[] = [];
+
+  const flushPara = () => {
+    if (paraLines.length > 0) {
+      htmlBlocks.push(`<p>${renderInlineMarkdown(paraLines.join(' '))}</p>`);
+      paraLines = [];
+    }
+  };
+  const closeLists = () => {
+    if (inUl) {
+      htmlBlocks.push('</ul>');
+      inUl = false;
+    }
+    if (inOl) {
+      htmlBlocks.push('</ol>');
+      inOl = false;
+    }
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+
+    if (trimmed.startsWith('```')) {
+      flushPara();
+      closeLists();
+      if (!inCode) {
+        inCode = true;
+        codeLines = [];
+      } else {
+        htmlBlocks.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+        inCode = false;
+        codeLines = [];
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    if (!trimmed) {
+      flushPara();
+      closeLists();
+      continue;
+    }
+
+    if (/^---+$|^\*\*\*+$/.test(trimmed)) {
+      flushPara();
+      closeLists();
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^(#{2,4})\s+(.+)$/);
+    if (headingMatch) {
+      flushPara();
+      closeLists();
+      const level = headingMatch[1].length;
+      htmlBlocks.push(`<h${level}>${renderInlineMarkdown(headingMatch[2])}</h${level}>`);
+      continue;
+    }
+
+    if (trimmed.startsWith('> ')) {
+      flushPara();
+      closeLists();
+      htmlBlocks.push(`<blockquote><p>${renderInlineMarkdown(trimmed.slice(2))}</p></blockquote>`);
+      continue;
+    }
+
+    const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (ulMatch) {
+      flushPara();
+      if (inOl) {
+        htmlBlocks.push('</ol>');
+        inOl = false;
+      }
+      if (!inUl) {
+        htmlBlocks.push('<ul>');
+        inUl = true;
+      }
+      htmlBlocks.push(`<li>${renderInlineMarkdown(ulMatch[1])}</li>`);
+      continue;
+    }
+
+    const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+    if (olMatch) {
+      flushPara();
+      if (inUl) {
+        htmlBlocks.push('</ul>');
+        inUl = false;
+      }
+      if (!inOl) {
+        htmlBlocks.push('<ol>');
+        inOl = true;
+      }
+      htmlBlocks.push(`<li>${renderInlineMarkdown(olMatch[1])}</li>`);
+      continue;
+    }
+
+    paraLines.push(trimmed);
+  }
+
+  flushPara();
+  closeLists();
+  if (inCode && codeLines.length > 0) {
+    htmlBlocks.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+  }
+
+  return htmlBlocks.join('\n');
+}
+
 function toIsoDate(value?: string | null): string | null {
   if (!value) return null;
   const parsed = new Date(value);
   if (!Number.isFinite(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10);
+}
+
+function parseQuickSummary(value?: string | string[] | null): string[] {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.map((s) => String(s).trim()).filter(Boolean);
+  return String(value)
+    .split('\n')
+    .map((line) => line.replace(/^[-*•]\s*/, '').trim())
+    .filter(Boolean);
 }
 
 export function injectArticleSeo(html: string, article: any, preferredOrigin?: string): string {
@@ -178,6 +357,7 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
   const category = article.category || 'Business Strategy';
   const datePublished = article.published_at || article.created_at || undefined;
   const dateModified = article.updated_at || datePublished;
+  const authorName = article.author_name || 'Ajith B R';
   const faqs = Array.isArray(article.faqs) ? article.faqs : [];
   const logoUrl = normalizeUrl('/images/ajith-growth-logo.png', baseUrl);
 
@@ -194,17 +374,56 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
         contentUrl: logoUrl,
         caption: 'Ajith Growth',
       },
+      slogan: 'Turning Google Visibility Into Meaningful Business Growth',
+      description:
+        'For residential construction companies and selected premium bridal and designer boutiques. Ajith Growth connects Google Ads, SEO, local search, landing pages and conversion tracking to help the right customers discover your business, understand its value and take the next step.',
       email: 'ajithgrowth.consulting@gmail.com',
       telephone: '+91 78922 47558',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: '#106, 2nd Floor, 6th Main, Mahalakshmipuram',
+        addressLocality: 'Bangalore',
+        addressRegion: 'Karnataka',
+        postalCode: '560086',
+        addressCountry: 'IN',
+      },
+      audience: {
+        '@type': 'Audience',
+        audienceType:
+          'Residential Construction Companies and selected Premium Bridal & Designer Boutiques',
+      },
       founder: { '@type': 'Person', '@id': `${baseUrl}/#person` },
+      knowsAbout: [
+        'Google Ads',
+        'SEO and Local Search',
+        'Google Business Profile',
+        'Landing Page Optimization',
+        'Conversion Tracking',
+        'GEO and AI Search',
+        'Residential Construction Growth',
+        'Premium Bridal and Designer Boutique Growth',
+      ],
     },
     {
       '@type': 'Person',
       '@id': `${baseUrl}/#person`,
-      name: article.author_name || 'Ajith B R',
+      name: authorName,
       jobTitle: 'Google Growth Consultant & Founder',
       worksFor: { '@id': `${baseUrl}/#organization` },
       url: normalizeUrl('/about', baseUrl),
+      description:
+        'Ajith is a technology and business professional focused on helping residential construction companies and selected premium bridal and designer boutiques build measurable growth systems through Google.',
+      knowsAbout: [
+        'Google Growth Consulting',
+        'Google Ads',
+        'SEO and Local Search',
+        'Google Business Profile Optimization',
+        'Landing Page Optimization',
+        'Conversion Tracking',
+        'GEO and AI Search',
+        'Residential Construction Growth',
+        'Premium Bridal and Designer Boutique Growth',
+      ],
     },
     {
       '@type': 'WebSite',
@@ -225,6 +444,7 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
     {
       '@type': 'BlogPosting',
       '@id': `${canonical}#article`,
+      url: canonical,
       headline: article.title,
       description,
       image: {
@@ -289,7 +509,7 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
     <meta property="og:site_name" content="Ajith Growth" />
     ${datePublished ? `<meta property="article:published_time" content="${escapeHtml(datePublished)}" />` : ''}
     ${dateModified ? `<meta property="article:modified_time" content="${escapeHtml(dateModified)}" />` : ''}
-    <meta property="article:author" content="${escapeHtml(article.author_name || 'Ajith B R')}" />
+    <meta property="article:author" content="${escapeHtml(authorName)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
@@ -299,19 +519,60 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
 
   clean = clean.replace('</head>', `${tags}\n  </head>`);
 
-  const noscriptFallback = `<noscript>
-      <header style="background: #0D1B2A; color: #FFFFFF; padding: 2rem 1rem; text-align: center;">
-        <h1 style="font-size: 1.8rem; margin: 0 0 0.5rem 0;">${escapeHtml(article.title)}</h1>
-        <p style="color: #94A3B8; margin: 0;">Ajith Growth | Growth Insights</p>
-      </header>
-      <main style="max-width: 800px; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; line-height: 1.6; color: #1E293B;">
-        <p><strong>${escapeHtml(description)}</strong></p>
-        <p><a href="/insights">Back to all Insights</a> | <a href="/contact">Book a Growth Consultation</a></p>
-      </main>
-    </noscript>`;
+  // Build semantic, crawler-visible initial HTML directly inside <div id="root">
+  // (React createRoot replaces #root cleanly on mount with zero hydration mismatch).
+  const summaryPoints = parseQuickSummary(article.quick_summary);
+  const summaryHtml =
+    summaryPoints.length > 0
+      ? `<section aria-label="Quick Summary"><h2>Quick Summary</h2><ul>${summaryPoints
+          .map((pt) => `<li>${escapeHtml(pt)}</li>`)
+          .join('')}</ul></section>`
+      : '';
 
+  const bodyHtml = renderMarkdownToSemanticHtml(article.content || '');
+  const faqsHtml =
+    faqs.length > 0
+      ? `<section aria-label="Frequently Asked Questions"><h2>Frequently Asked Questions</h2>${faqs
+          .map(
+            (faq: any) =>
+              `<div><h3>${escapeHtml(faq.question)}</h3><p>${escapeHtml(faq.answer)}</p></div>`
+          )
+          .join('')}</section>`
+      : '';
+
+  const publishedDateLabel = toIsoDate(datePublished);
+  const modifiedDateLabel = toIsoDate(dateModified);
+
+  const initialArticleHtml = `<main id="main-content" style="max-width:860px;margin:0 auto;padding:2rem 1rem;font-family:Inter,sans-serif;line-height:1.7;color:#1E293B;">
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/insights">Insights</a> / <span>${escapeHtml(article.title)}</span></nav>
+      <article>
+        <header>
+          <h1>${escapeHtml(article.title)}</h1>
+          <p><strong>${escapeHtml(article.excerpt || description)}</strong></p>
+          <p>By ${escapeHtml(authorName)}${publishedDateLabel ? ` • Published: ${escapeHtml(publishedDateLabel)}` : ''}${modifiedDateLabel && modifiedDateLabel !== publishedDateLabel ? ` • Updated: ${escapeHtml(modifiedDateLabel)}` : ''}</p>
+        </header>
+        ${summaryHtml}
+        ${bodyHtml}
+        ${faqsHtml}
+        <footer>
+          <p><a href="/insights">Back to all Insights</a> | <a href="/services">Explore Growth Services</a> | <a href="/industries/construction">Residential Construction Growth</a> | <a href="/contact">Book a Growth Consultation</a></p>
+        </footer>
+      </article>
+    </main>`;
+
+  if (/<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i.test(clean)) {
+    clean = clean.replace(
+      /<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i,
+      `<div id="root">${initialArticleHtml}</div>`
+    );
+  }
+
+  // Keep <noscript> lightweight so content is not duplicated
   if (/<noscript>[\s\S]*?<\/noscript>/i.test(clean)) {
-    clean = clean.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptFallback);
+    clean = clean.replace(
+      /<noscript>[\s\S]*?<\/noscript>/i,
+      `<noscript><p>JavaScript enhances interactive navigation on Ajith Growth. Full article content is displayed above.</p></noscript>`
+    );
   }
 
   return clean;
@@ -332,32 +593,38 @@ const FALLBACK_STATIC_ROUTES: Array<{ path: string; lastmod: string }> = [
 export function mergeDynamicSitemap(
   staticXml: string,
   entries: SitemapArticleEntry[],
-  preferredOrigin?: string
+  preferredOrigin?: string,
+  cmsStatus: 'ok' | 'unconfigured' | 'degraded' = 'ok'
 ): string {
   const baseUrl = sanitizeBaseUrl(preferredOrigin || getPreferredSiteUrl(), DEFAULT_SITE_URL);
   const urlMap = new Map<string, string | null>();
+  const cmsIsAuthoritative = cmsStatus === 'ok';
 
   const pathFor = (url: string): string => {
     try {
-      const pathname = new URL(url, `${baseUrl}/`).pathname.replace(/\/+$/, '');
+      const pathname = new URL(url, `${baseUrl}/`).pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
       return pathname || '/';
     } catch {
       return '';
     }
   };
 
-  // Parse existing static URL entries if staticXml is valid
+  // Parse existing static URL entries if staticXml is valid.
+  // When Supabase CMS is healthy (cmsStatus === 'ok'), exclude build-time /insights/:slug
+  // entries so unpublished, archived, deleted, or noindex CMS articles are immediately
+  // removed from sitemap.xml without requiring a redeploy.
   if (staticXml && staticXml.includes('<url>')) {
     const urlBlocks = staticXml.matchAll(/<url>([\s\S]*?)<\/url>/g);
     for (const match of urlBlocks) {
       const block = match[1];
       const locMatch = block.match(/<loc>([^<]+)<\/loc>/);
       if (!locMatch) continue;
-      const path = pathFor(locMatch[1].trim());
-      if (!path) continue;
+      const routePath = pathFor(locMatch[1].trim());
+      if (!routePath) continue;
+      if (cmsIsAuthoritative && routePath.startsWith('/insights/')) continue;
       const lastmodMatch = block.match(/<lastmod>([^<]+)<\/lastmod>/);
       const lastmod = lastmodMatch ? toIsoDate(lastmodMatch[1].trim()) : null;
-      urlMap.set(path, lastmod);
+      urlMap.set(routePath, lastmod);
     }
   }
 
@@ -373,13 +640,13 @@ export function mergeDynamicSitemap(
     if (typeof entry.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(entry.slug)) {
       continue;
     }
-    const path = `/insights/${entry.slug.toLowerCase()}`;
+    const routePath = `/insights/${entry.slug.toLowerCase()}`;
     const cmsDate = toIsoDate(entry.updated_at) || toIsoDate(entry.published_at);
-    const existingDate = urlMap.get(path) || null;
-    if (!urlMap.has(path)) {
-      urlMap.set(path, cmsDate);
+    const existingDate = urlMap.get(routePath) || null;
+    if (!urlMap.has(routePath)) {
+      urlMap.set(routePath, cmsDate);
     } else if (cmsDate && (!existingDate || cmsDate > existingDate)) {
-      urlMap.set(path, cmsDate);
+      urlMap.set(routePath, cmsDate);
     }
   }
 

@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import { siteConfig } from '../data/siteConfig';
-import { buildPageSchemaGraph } from '../data/schemaBuilder';
+import {
+  buildPageSchemaGraph,
+  type SchemaCollectionItem,
+  type SchemaPageType,
+} from '../data/schemaBuilder';
 import { normalizeUrl } from '../utils/url';
 
 export interface BreadcrumbItem {
@@ -14,6 +18,7 @@ export interface SEOProps {
   canonicalUrl?: string;
   ogImage?: string;
   ogType?: 'website' | 'article';
+  pageType?: SchemaPageType;
   publishedTime?: string;
   modifiedTime?: string;
   author?: string;
@@ -26,6 +31,8 @@ export interface SEOProps {
   imageAlt?: string;
   includeLocalBusiness?: boolean;
   includeServices?: boolean;
+  industryServices?: 'construction' | 'boutiques';
+  collectionItems?: SchemaCollectionItem[];
 }
 
 export function SEO({
@@ -34,6 +41,7 @@ export function SEO({
   canonicalUrl = siteConfig.canonicalDomain,
   ogImage = `${siteConfig.canonicalDomain}/images/og-default.jpg`,
   ogType = 'website',
+  pageType = 'WebPage',
   publishedTime,
   modifiedTime,
   author = siteConfig.founder.name,
@@ -46,6 +54,8 @@ export function SEO({
   imageAlt,
   includeLocalBusiness = false,
   includeServices = false,
+  industryServices,
+  collectionItems,
 }: SEOProps) {
   const fullTitle = title.includes('Ajith')
     ? title
@@ -146,6 +156,7 @@ export function SEO({
         canonicalUrl: resolvedCanonicalUrl,
         ogImage: resolvedOgImage,
         ogType,
+        pageType,
         publishedTime,
         modifiedTime,
         breadcrumbs,
@@ -155,10 +166,12 @@ export function SEO({
         imageAlt,
         includeLocalBusiness,
         includeServices,
+        industryServices,
+        collectionItems,
       });
       scriptTag.textContent = JSON.stringify(schemaGraph);
     }
-  }, [fullTitle, description, canonicalUrl, ogImage, ogType, publishedTime, modifiedTime, author, breadcrumbs, faqs, noindex, schema, keywords, articleSection, imageAlt, includeLocalBusiness, includeServices]);
+  }, [fullTitle, description, canonicalUrl, ogImage, ogType, pageType, publishedTime, modifiedTime, author, breadcrumbs, faqs, noindex, schema, keywords, articleSection, imageAlt, includeLocalBusiness, includeServices, industryServices, collectionItems]);
 
   return null;
 }

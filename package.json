@@ -11,7 +11,8 @@
     "build": "npm run generate-insights && vite build && tsx scripts/prerender.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:seo": "tsx scripts/verify-seo.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

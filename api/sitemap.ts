@@ -31,7 +31,7 @@ export default async function handler(req: any, res: any) {
       console.error('[api/sitemap] Serving fallback sitemap due to CMS query failure:', cmsPayload.error);
     }
 
-    const xml = mergeDynamicSitemap(staticXml, cmsPayload.entries, preferredOrigin);
+    const xml = mergeDynamicSitemap(staticXml, cmsPayload.entries, preferredOrigin, cmsPayload.cmsStatus);
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
@@ -39,7 +39,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).send(xml);
   } catch (error) {
     console.error('[api/sitemap] Unhandled error generating sitemap:', error);
-    const fallbackXml = mergeDynamicSitemap('', [], preferredOrigin);
+    const fallbackXml = mergeDynamicSitemap('', [], preferredOrigin, 'degraded');
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     res.setHeader('X-Sitemap-CMS-Status', 'degraded');

@@ -62,7 +62,7 @@ export function BoutiquesIndustryPage() {
 
   return (
     <main id="main-content">
-      <SEO title={seo.title} description={seo.description} canonicalUrl={seo.canonicalUrl} ogImage={seo.ogImage} breadcrumbs={seo.breadcrumbs} />
+      <SEO title={seo.title} description={seo.description} canonicalUrl={seo.canonicalUrl} ogImage={seo.ogImage} industryServices="boutiques" breadcrumbs={seo.breadcrumbs} />
 
       <section className="bg-[#0D1B2A] text-white py-20 sm:py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

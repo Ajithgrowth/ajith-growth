@@ -1,4 +1,4 @@
-import { sanitizeBaseUrl, sanitizeEnvValue } from '../utils/url';
+import { DEFAULT_SITE_URL, sanitizeBaseUrl, sanitizeEnvValue } from '../utils/url';
 
 export interface NavItem {
   name: string;
@@ -29,8 +29,8 @@ export interface SocialProfiles {
 const configuredSiteUrl =
   (typeof process !== 'undefined' && process.env?.VITE_SITE_URL) ||
   (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_SITE_URL) ||
-  'https://ajithgrowth.com';
-const canonicalDomain = sanitizeBaseUrl(configuredSiteUrl, 'https://ajithgrowth.com');
+  DEFAULT_SITE_URL;
+const canonicalDomain = sanitizeBaseUrl(configuredSiteUrl, DEFAULT_SITE_URL);
 const enableLocalBusinessSchema =
   sanitizeEnvValue(
     (typeof process !== 'undefined' && process.env?.VITE_ENABLE_LOCAL_BUSINESS_SCHEMA) ||

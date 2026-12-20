@@ -12,12 +12,35 @@ export default async function handler(req: any, res: any) {
   try {
     const slug = String(req.query?.slug || '').trim().toLowerCase();
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       return res.status(404).send('Not found');
     }
 
     const preferredOrigin = getPreferredSiteUrl();
     const fetchOrigin = getRequestOrigin(req?.headers);
-    const article = await getPublishedArticleRecord(slug);
+    const lookup = await getPublishedArticleRecord(slug);
+
+    // If Supabase is temporarily degraded or unconfigured, gracefully serve the
+    // prerendered static article HTML if it exists rather than returning a false 404.
+    if (lookup.status === 'degraded' || lookup.status === 'unconfigured') {
+      const staticFallback = await fetch(`${fetchOrigin}/insights/${slug}/index.html`).catch(() => null);
+      if (staticFallback?.ok) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader(
+          'X-Robots-Tag',
+          'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+        );
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.setHeader('X-Article-CMS-Status', lookup.status);
+        return res.status(200).send(await staticFallback.text());
+      }
+      if (lookup.status === 'degraded') {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return res.status(503).send('Article is temporarily unavailable.');
+      }
+    }
+
+    const article = lookup.article;
 
     if (!article) {
       const redirect = await getArticleRedirect(slug);
@@ -26,6 +49,7 @@ export default async function handler(req: any, res: any) {
       }
       const notFound = await fetch(`${fetchOrigin}/404.html`).catch(() => null);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       return res.status(404).send(notFound?.ok ? await notFound.text() : 'Not found');
     }
 
@@ -36,6 +60,12 @@ export default async function handler(req: any, res: any) {
 
     const html = injectArticleSeo(await shellResponse.text(), article, preferredOrigin);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader(
+      'X-Robots-Tag',
+      article.noindex
+        ? 'noindex, nofollow'
+        : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    );
     res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     return res.status(200).send(html);
   } catch (error) {

@@ -32,7 +32,7 @@ export async function handler(event: any) {
         'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
         'X-Sitemap-CMS-Status': cmsPayload.cmsStatus,
       },
-      body: mergeDynamicSitemap(staticXml, cmsPayload.entries, preferredOrigin),
+      body: mergeDynamicSitemap(staticXml, cmsPayload.entries, preferredOrigin, cmsPayload.cmsStatus),
     };
   } catch (error) {
     console.error('[netlify/sitemap] Unhandled error generating sitemap:', error);
@@ -43,7 +43,7 @@ export async function handler(event: any) {
         'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
         'X-Sitemap-CMS-Status': 'degraded',
       },
-      body: mergeDynamicSitemap('', [], preferredOrigin),
+      body: mergeDynamicSitemap('', [], preferredOrigin, 'degraded'),
     };
   }
 }

@@ -18,7 +18,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/contact",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
@@ -28,19 +28,6 @@
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "www.ajithgrowth.com"
-        }
-      ],
-      "destination": "https://ajithgrowth.com/:path*",
-      "permanent": true
     }
   ],
   "rewrites": [
