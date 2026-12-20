@@ -10,6 +10,7 @@ import {
 
 export default async function handler(req: any, res: any) {
   try {
+    const isPreviewDeployment = process.env.VERCEL_ENV === 'preview';
     const slug = String(req.query?.slug || '').trim().toLowerCase();
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -28,7 +29,9 @@ export default async function handler(req: any, res: any) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader(
           'X-Robots-Tag',
-          'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+          isPreviewDeployment
+            ? 'noindex, nofollow'
+            : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
         );
         res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
         res.setHeader('X-Article-CMS-Status', lookup.status);
@@ -62,7 +65,7 @@ export default async function handler(req: any, res: any) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader(
       'X-Robots-Tag',
-      article.noindex
+      isPreviewDeployment || article.noindex
         ? 'noindex, nofollow'
         : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
     );

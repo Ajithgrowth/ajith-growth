@@ -143,8 +143,20 @@ export function initAnalytics() {
       };
       window.gtag = gtag;
       gtag('js', new Date());
-      // Initial page_view is sent here; subsequent SPA navigations are sent via trackPageView()
-      gtag('config', gaId, { send_page_view: true });
+      const hostname = (window.location.hostname || '').toLowerCase();
+      const isPreviewOrLocalHost =
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname.endsWith('.vercel.app') ||
+        hostname.endsWith('.netlify.app');
+
+      // Initial page_view is sent here; subsequent SPA navigations are sent via trackPageView().
+      // On preview/local hosts, enable GA4 debug_mode and internal traffic tagging so QA does not
+      // contaminate standard production analytics while keeping all production event names intact.
+      gtag('config', gaId, {
+        send_page_view: true,
+        ...(isPreviewOrLocalHost ? { debug_mode: true, traffic_type: 'internal' } : {}),
+      });
       initialPageViewHandled = true;
       lastTrackedPagePath = window.location.pathname + window.location.search;
     }

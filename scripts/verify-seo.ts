@@ -224,4 +224,19 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
   });
 }
 
+
+  test('dist/robots.txt declares canonical www sitemap and protects /admin and /api/', () => {
+    const robots = fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf8');
+    assert.ok(robots.includes('Sitemap: https://www.ajithgrowth.com/sitemap.xml'), 'robots.txt must declare www sitemap');
+    assert.ok(robots.includes('Disallow: /admin'), 'robots.txt must disallow /admin');
+    assert.ok(robots.includes('Disallow: /api/'), 'robots.txt must disallow /api/');
+  });
+
+  test('preview deployment noindex guard and GA4 preview debug_mode guard are active in source', () => {
+    const articleApi = fs.readFileSync(path.resolve(process.cwd(), 'api/article.ts'), 'utf8');
+    assert.ok(articleApi.includes("VERCEL_ENV === 'preview'"), 'api/article.ts must guard X-Robots-Tag on Vercel Preview');
+    const analyticsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/analytics.ts'), 'utf8');
+    assert.ok(analyticsSrc.includes("debug_mode: true"), 'analytics.ts must tag preview/local hits with debug_mode');
+  });
+
 console.log(`\nAll ${passed} SEO verification tests passed.`);
