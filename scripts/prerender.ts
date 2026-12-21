@@ -171,6 +171,23 @@ for (const route of routes) {
 
 console.log(`prerender.ts: Successfully prerendered ${renderedCount} static routes.`);
 
+// Emit dedicated noindex SPA shell for /admin so Vercel (with cleanUrls: true and 404.html)
+// serves /admin directly with HTTP 200 without adding /admin to sitemap-static.xml.
+const adminDir = path.join(DIST_DIR, 'admin');
+if (!fs.existsSync(adminDir)) {
+  fs.mkdirSync(adminDir, { recursive: true });
+}
+let adminHtml = baseTemplate
+  .replace(/<title>.*?<\/title>/s, '<title>Ajith Growth CMS</title>')
+  .replace(/<meta\s+name=["']robots["'][^>]*>/gi, '<meta name="robots" content="noindex, nofollow" />')
+  .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, '')
+  .replace(/<script\s+id=["']page-schema-jsonld["'][^>]*>[\s\S]*?<\/script>/gi, '');
+if (!/<meta\s+name=["']robots["'][^>]*>/i.test(adminHtml)) {
+  adminHtml = adminHtml.replace('</head>', '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
+}
+fs.writeFileSync(path.join(adminDir, 'index.html'), adminHtml, 'utf8');
+
+
 // Automated sitemap-static.xml generation (canonical domain sanitized)
 const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

@@ -239,4 +239,13 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
     assert.ok(analyticsSrc.includes("debug_mode: true"), 'analytics.ts must tag preview/local hits with debug_mode');
   });
 
+
+  test('dist/admin/index.html exists as noindex SPA shell and is excluded from sitemap', () => {
+    const adminHtml = fs.readFileSync(path.join(distDir, 'admin', 'index.html'), 'utf8');
+    assert.ok(adminHtml.includes('noindex, nofollow'), 'dist/admin/index.html must include noindex, nofollow');
+    assert.ok(adminHtml.includes('<div id="root"></div>'), 'dist/admin/index.html must preserve #root mount node');
+    const sm = fs.readFileSync(path.join(distDir, 'sitemap-static.xml'), 'utf8');
+    assert.ok(!sm.includes('/admin'), 'sitemap-static.xml must never include /admin');
+  });
+
 console.log(`\nAll ${passed} SEO verification tests passed.`);
