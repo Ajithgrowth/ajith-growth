@@ -65,6 +65,8 @@ export function mapCMSArticle(record: CMSArticle): Article {
     author: record.author_name || 'Ajith B R',
     publishedDate,
     updatedDate,
+    publishedAtIso: record.published_at || record.scheduled_at || undefined,
+    updatedAtIso: record.updated_at || record.published_at || undefined,
     featured: Boolean(record.is_featured),
     draft: false,
     keywords: record.keywords || [],

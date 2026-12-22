@@ -328,6 +328,18 @@ export function renderMarkdownToSemanticHtml(markdown?: string | null): string {
   return htmlBlocks.join('\n');
 }
 
+function formatSchemaDateTime(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const trimmed = String(value).trim();
+  if (!trimmed) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (!Number.isFinite(parsed.getTime())) return trimmed;
+  const ist = new Date(parsed.getTime() + 330 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}+05:30`;
+}
+
 function toIsoDate(value?: string | null): string | null {
   if (!value) return null;
   const parsed = new Date(value);
@@ -355,8 +367,8 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
   const selectedImage = article.og_image || article.featured_image || '/images/og-default.jpg';
   const image = normalizeUrl(selectedImage, baseUrl);
   const category = article.category || 'Business Strategy';
-  const datePublished = article.published_at || article.created_at || undefined;
-  const dateModified = article.updated_at || datePublished;
+  const datePublished = formatSchemaDateTime(article.published_at || article.created_at);
+  const dateModified = formatSchemaDateTime(article.updated_at) || datePublished;
   const authorName = article.author_name || 'Ajith B R';
   const faqs = Array.isArray(article.faqs) ? article.faqs : [];
   const logoUrl = normalizeUrl('/images/ajith-growth-logo.png', baseUrl);
@@ -374,6 +386,13 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
         contentUrl: logoUrl,
         caption: 'Ajith Growth',
       },
+      image: {
+        '@type': 'ImageObject',
+        '@id': `${baseUrl}/#business-image`,
+        url: normalizeUrl('/images/ajith-founder-office.png', baseUrl),
+        contentUrl: normalizeUrl('/images/ajith-founder-office.png', baseUrl),
+        caption: 'Ajith Growth — Google Growth Consulting',
+      },
       slogan: 'Turning Google Visibility Into Meaningful Business Growth',
       description:
         'For residential construction companies and selected premium bridal and designer boutiques. Ajith Growth connects Google Ads, SEO, local search, landing pages and conversion tracking to help the right customers discover your business, understand its value and take the next step.',
@@ -387,21 +406,17 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
         postalCode: '560086',
         addressCountry: 'IN',
       },
-      audience: {
-        '@type': 'Audience',
-        audienceType:
-          'Residential Construction Companies and selected Premium Bridal & Designer Boutiques',
-      },
       founder: { '@type': 'Person', '@id': `${baseUrl}/#person` },
       knowsAbout: [
-        'Google Ads',
-        'SEO and Local Search',
-        'Google Business Profile',
+        'Google Ads Management',
+        'SEO and Local SEO',
+        'Google Business Profile Optimization',
+        'GEO and AI Search Optimization',
         'Landing Page Optimization',
-        'Conversion Tracking',
-        'GEO and AI Search',
-        'Residential Construction Growth',
-        'Premium Bridal and Designer Boutique Growth',
+        'Conversion Tracking and Attribution',
+        'Google Search Console',
+        'GA4 and Performance Analytics',
+        'Revenue Growth Consulting',
       ],
     },
     {
@@ -415,14 +430,10 @@ export function injectArticleSeo(html: string, article: any, preferredOrigin?: s
         'Ajith is a technology and business professional focused on helping residential construction companies and selected premium bridal and designer boutiques build measurable growth systems through Google.',
       knowsAbout: [
         'Google Growth Consulting',
-        'Google Ads',
-        'SEO and Local Search',
-        'Google Business Profile Optimization',
-        'Landing Page Optimization',
-        'Conversion Tracking',
-        'GEO and AI Search',
-        'Residential Construction Growth',
+        'Residential Construction Growth Systems',
         'Premium Bridal and Designer Boutique Growth',
+        'Search Strategy and AI Discoverability',
+        'Conversion Attribution and Analytics',
       ],
     },
     {

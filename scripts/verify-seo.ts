@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  DEFAULT_SITE_URL,
+import {DEFAULT_SITE_URL,
   normalizeUrl,
   sanitizeBaseUrl,
   sanitizeEnvValue,
-} from '../src/utils/url.ts';
+  formatSchemaDateTime } from '../src/utils/url.ts';
 import {
   injectArticleSeo,
   mergeDynamicSitemap,
@@ -246,6 +245,38 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
     assert.ok(adminHtml.includes('<div id="root"></div>'), 'dist/admin/index.html must preserve #root mount node');
     const sm = fs.readFileSync(path.join(distDir, 'sitemap-static.xml'), 'utf8');
     assert.ok(!sm.includes('/admin'), 'sitemap-static.xml must never include /admin');
+  });
+
+
+  test('Module F: Organization omits invalid audience & priceRange, includes business image, and deduplicates knowsAbout', () => {
+    const graph = buildPageSchemaGraph({
+      title: 'Construction',
+      description: 'Desc',
+      canonicalUrl: '/industries/construction',
+      industryServices: 'construction',
+    })['@graph'];
+    const org = graph.find((n: any) => Array.isArray(n['@type']) && n['@type'].includes('Organization'));
+    const person = graph.find((n: any) => n['@type'] === 'Person');
+    assert.ok(org, 'Organization node present');
+    assert.strictEqual(org.audience, undefined, 'Organization must not contain invalid audience property');
+    assert.strictEqual(org.priceRange, undefined, 'Organization must not invent priceRange');
+    assert.ok(org.image?.url?.includes('ajith-founder-office.png'), 'Organization must include business image separate from logo');
+    assert.strictEqual(new Set(org.knowsAbout).size, org.knowsAbout.length, 'Org knowsAbout has no duplicates');
+    assert.strictEqual(new Set(person.knowsAbout).size, person.knowsAbout.length, 'Person knowsAbout has no duplicates');
+    const services = graph.filter((n: any) => n['@type'] === 'Service');
+    assert.ok(services.length >= 3 && services.every((s: any) => s.audience && s.areaServed && s.provider), 'Services include audience, areaServed, provider');
+  });
+
+  test('Module F2: formatSchemaDateTime preserves ISO timestamps with +05:30 timezone and keeps historical dates truthful', () => {
+    assert.strictEqual(formatSchemaDateTime('2026-08-15T05:00:00.000Z'), '2026-08-15T10:30:00+05:30');
+    assert.strictEqual(formatSchemaDateTime('2026-08-15'), '2026-08-15');
+  });
+
+  test('Module D & I: prerendered /industries/construction links to construction articles and /about', () => {
+    const conHtml = fs.readFileSync(path.join(distDir, 'industries', 'construction', 'index.html'), 'utf8');
+    assert.ok(conHtml.includes('/insights/google-ads-residential-construction-cost-per-lead'));
+    assert.ok(conHtml.includes('/insights/high-ticket-remodeling-landing-page-architecture'));
+    assert.ok(conHtml.includes('href="/about"'));
   });
 
 console.log(`\nAll ${passed} SEO verification tests passed.`);

@@ -1,6 +1,6 @@
 import { siteConfig, SCHEMA_IDS } from './siteConfig';
 import { services as siteServices } from './services';
-import { normalizeUrl } from '../utils/url';
+import { formatSchemaDateTime, normalizeUrl } from '../utils/url';
 
 export interface SchemaBreadcrumbItem {
   name: string;
@@ -58,6 +58,13 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
       contentUrl: normalizeUrl('/images/ajith-growth-logo.png', baseUrl),
       caption: siteConfig.brandName,
     },
+    image: {
+      '@type': 'ImageObject',
+      '@id': `${baseUrl}/#business-image`,
+      url: normalizeUrl('/images/ajith-founder-office.png', baseUrl),
+      contentUrl: normalizeUrl('/images/ajith-founder-office.png', baseUrl),
+      caption: 'Ajith Growth — Google Growth Consulting',
+    },
     slogan: siteConfig.primaryTagline,
     description: siteConfig.heroSupportingCopy,
     email: siteConfig.email,
@@ -70,24 +77,21 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
       postalCode: siteConfig.address.postalCode,
       addressCountry: siteConfig.address.addressCountry,
     },
-    audience: {
-      '@type': 'Audience',
-      audienceType: 'Residential Construction Companies and selected Premium Bridal & Designer Boutiques',
-    },
     founder: {
       '@type': 'Person',
       '@id': SCHEMA_IDS.person,
     },
-    knowsAbout: [
-      'Google Ads',
-      'SEO and Local Search',
-      'Google Business Profile',
+    knowsAbout: Array.from(new Set([
+      'Google Ads Management',
+      'SEO and Local SEO',
+      'Google Business Profile Optimization',
+      'GEO and AI Search Optimization',
       'Landing Page Optimization',
-      'Conversion Tracking',
-      'GEO and AI Search',
-      'Residential Construction Growth',
-      'Premium Bridal and Designer Boutique Growth',
-    ],
+      'Conversion Tracking and Attribution',
+      'Google Search Console',
+      'GA4 and Performance Analytics',
+      'Revenue Growth Consulting',
+    ])),
   };
 
   if (validSameAs.length > 0) {
@@ -104,17 +108,13 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
     },
     url: normalizeUrl('/about', baseUrl),
     description: siteConfig.founder.bio,
-    knowsAbout: [
+    knowsAbout: Array.from(new Set([
       'Google Growth Consulting',
-      'Google Ads',
-      'SEO and Local Search',
-      'Google Business Profile Optimization',
-      'Landing Page Optimization',
-      'Conversion Tracking',
-      'GEO and AI Search',
-      'Residential Construction Growth',
+      'Residential Construction Growth Systems',
       'Premium Bridal and Designer Boutique Growth',
-    ],
+      'Search Strategy and AI Discoverability',
+      'Conversion Attribution and Analytics',
+    ])),
   };
 
   if (validSameAs.length > 0) {
@@ -217,6 +217,10 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
           '@type': 'Organization',
           '@id': SCHEMA_IDS.organization,
         },
+        areaServed: {
+          '@type': 'Country',
+          name: siteConfig.address.countryName,
+        },
         audience: {
           '@type': 'Audience',
           audienceType: 'Residential Construction Companies and selected Premium Bridal & Designer Boutiques',
@@ -252,6 +256,10 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
         serviceType: 'Residential Construction Google Growth Consulting',
         url: normalizeUrl(`/services#${svc.id}`, baseUrl),
         provider: { '@id': SCHEMA_IDS.organization },
+        areaServed: {
+          '@type': 'Country',
+          name: siteConfig.address.countryName,
+        },
         audience: {
           '@type': 'Audience',
           audienceType: 'Residential Construction Companies, Custom Home Builders and Residential Contractors',
@@ -285,6 +293,10 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
         serviceType: 'Premium Bridal & Designer Boutique Google Growth Consulting',
         url: normalizeUrl(`/services#${svc.id}`, baseUrl),
         provider: { '@id': SCHEMA_IDS.organization },
+        areaServed: {
+          '@type': 'Country',
+          name: siteConfig.address.countryName,
+        },
         audience: {
           '@type': 'Audience',
           audienceType: 'Selected Premium Bridal, Designer and Couture Boutiques',
@@ -313,8 +325,8 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
       url: resolvedCanonical,
       headline: input.title,
       description: input.description,
-      datePublished: input.publishedTime,
-      dateModified: input.modifiedTime || input.publishedTime,
+      datePublished: formatSchemaDateTime(input.publishedTime),
+      dateModified: formatSchemaDateTime(input.modifiedTime || input.publishedTime),
       mainEntityOfPage: {
         '@type': 'WebPage',
         '@id': resolvedCanonical,

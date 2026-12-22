@@ -153,8 +153,8 @@ export function ArticlePage({ slug }: ArticlePageProps) {
         canonicalUrl={canonicalUrl}
         ogImage={article.ogImage || article.featuredImage}
         ogType="article"
-        publishedTime={article.publishedDate}
-        modifiedTime={article.updatedDate || article.publishedDate}
+        publishedTime={article.publishedAtIso || article.publishedDate}
+        modifiedTime={article.updatedAtIso || article.updatedDate || article.publishedAtIso || article.publishedDate}
         author={globalSettings.authorName || defaultAuthor.name}
         breadcrumbs={breadcrumbs}
         faqs={article.faqs && article.faqs.length > 0 ? article.faqs : undefined}

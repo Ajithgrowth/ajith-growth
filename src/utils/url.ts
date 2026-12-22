@@ -74,3 +74,28 @@ export function normalizeUrl(pathOrUrl?: string | null, baseUrl = DEFAULT_SITE_U
     return cleanBase;
   }
 }
+
+/**
+ * Formats an article date/timestamp for Schema.org datePublished / dateModified.
+ * - Full ISO timestamps (e.g. Supabase TIMESTAMPTZ) are normalized to ISO 8601 with
+ *   explicit +05:30 (IST) timezone offset while preserving the exact real instant.
+ * - Date-only historical strings (YYYY-MM-DD) are preserved truthfully without
+ *   fabricating an invented publication time.
+ */
+export function formatSchemaDateTime(value?: string | null): string | undefined {
+  if (!value) return undefined;
+  const trimmed = String(value).trim();
+  if (!trimmed) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = new Date(trimmed);
+  if (!Number.isFinite(parsed.getTime())) {
+    return trimmed;
+  }
+  // Convert instant to IST (+05:30) ISO 8601 datetime without millisecond noise
+  const istMs = parsed.getTime() + 330 * 60 * 1000;
+  const ist = new Date(istMs);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}+05:30`;
+}

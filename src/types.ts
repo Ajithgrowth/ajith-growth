@@ -38,6 +38,8 @@ export interface Article {
   author?: string;
   publishedDate?: string;
   updatedDate?: string;
+  publishedAtIso?: string;
+  updatedAtIso?: string;
   featured?: boolean;
   draft?: boolean;
   keywords?: string[];

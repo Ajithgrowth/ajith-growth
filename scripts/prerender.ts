@@ -144,7 +144,13 @@ for (const route of routes) {
 
   // 11. Inject crawler-accessible semantic HTML directly into <div id="root">
   // (createRoot in src/main.tsx cleanly replaces #root on mount with zero hydration mismatch).
-  const initialRootHtml = `<div id="root"><header style="background:#0D1B2A;color:#FFFFFF;padding:2rem 1rem;text-align:center;"><h1 style="font-size:1.8rem;margin:0 0 0.5rem 0;">${escapeAttr(route.noscriptHeading)}</h1><p style="color:#94A3B8;margin:0;">Ajith Growth | Technology, Business &amp; Google Growth</p></header><main id="main-content" style="max-width:860px;margin:2rem auto;padding:0 1rem;font-family:Inter,sans-serif;line-height:1.7;color:#1E293B;">${route.noscriptBody}</main></div>`;
+  const extraSection =
+    route.path === '/industries/construction'
+      ? `<nav aria-label="Related links"><p><a href="/services">Services</a> | <a href="/about">About Ajith Growth</a> | <a href="/contact?industry=construction">Discuss Your Growth System</a></p></nav><section><h2>Construction Google Growth Guides</h2><ul>${allArticles
+          .map((a) => `<li><a href="/insights/${escapeAttr(a.slug)}">${escapeAttr(a.title)}</a></li>`)
+          .join('')}</ul></section>`
+      : '';
+  const initialRootHtml = `<div id="root"><header style="background:#0D1B2A;color:#FFFFFF;padding:2rem 1rem;text-align:center;"><h1 style="font-size:1.8rem;margin:0 0 0.5rem 0;">${escapeAttr(route.noscriptHeading)}</h1><p style="color:#94A3B8;margin:0;">Ajith Growth | Technology, Business &amp; Google Growth</p></header><main id="main-content" style="max-width:860px;margin:2rem auto;padding:0 1rem;font-family:Inter,sans-serif;line-height:1.7;color:#1E293B;">${route.noscriptBody}${extraSection}</main></div>`;
   html = html.replace(/<div id="root">.*?<\/div>/s, initialRootHtml);
 
   // Keep <noscript> lightweight so content is not duplicated
