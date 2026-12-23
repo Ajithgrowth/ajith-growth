@@ -288,4 +288,15 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
     assert.ok(!sm.includes('www.ajithgrowth.com'), 'sitemap must not contain www URLs');
   });
 
+
+  test('Module B GA4 fix: analytics.ts pushes native arguments object (not rest-parameter Array) to dataLayer', () => {
+    const analyticsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/analytics.ts'), 'utf8');
+    assert.ok(analyticsSrc.includes('window.dataLayer?.push(arguments);'), 'gtag() must push native arguments object');
+    assert.ok(!analyticsSrc.includes('function (...args: any[])'), 'gtag() must NOT use rest-parameter Array');
+    assert.ok(analyticsSrc.includes("gtag('js', new Date());"), 'gtag js command must run before config');
+    assert.ok(analyticsSrc.includes("send_page_view: true"), 'initial page_view must be sent on config');
+    const contactSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ContactForm.tsx'), 'utf8');
+    assert.ok(contactSrc.indexOf("setStatus('success')") < contactSrc.indexOf("consultation_form_submit"), 'consultation_form_submit must fire only after successful submission');
+  });
+
 console.log(`\nAll ${passed} SEO verification tests passed.`);

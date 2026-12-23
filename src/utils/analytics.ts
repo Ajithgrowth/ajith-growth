@@ -138,9 +138,12 @@ export function initAnalytics() {
       document.head.appendChild(script);
 
       window.dataLayer = window.dataLayer || [];
-      const gtag = function (...args: any[]) {
-        window.dataLayer?.push(args);
-      };
+      // CRITICAL: gtag.js only processes native Arguments objects pushed to dataLayer.
+      // Using a rest parameter (...args) pushes a plain Array, which gtag.js ignores as deferred/unprocessed hits.
+      const gtag = function () {
+        // eslint-disable-next-line prefer-rest-params
+        window.dataLayer?.push(arguments);
+      } as (...args: any[]) => void;
       window.gtag = gtag;
       gtag('js', new Date());
       const hostname = (window.location.hostname || '').toLowerCase();
@@ -149,13 +152,14 @@ export function initAnalytics() {
         hostname === '127.0.0.1' ||
         hostname.endsWith('.vercel.app') ||
         hostname.endsWith('.netlify.app');
+      const hasDebugQuery = new URLSearchParams(window.location.search).get('ga_debug') === '1';
 
       // Initial page_view is sent here; subsequent SPA navigations are sent via trackPageView().
       // On preview/local hosts, enable GA4 debug_mode and internal traffic tagging so QA does not
       // contaminate standard production analytics while keeping all production event names intact.
       gtag('config', gaId, {
         send_page_view: true,
-        ...(isPreviewOrLocalHost ? { debug_mode: true, traffic_type: 'internal' } : {}),
+        ...(isPreviewOrLocalHost ? { debug_mode: true, traffic_type: 'internal' } : hasDebugQuery ? { debug_mode: true } : {}),
       });
       initialPageViewHandled = true;
       lastTrackedPagePath = window.location.pathname + window.location.search;
