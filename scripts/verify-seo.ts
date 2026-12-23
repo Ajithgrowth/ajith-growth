@@ -224,9 +224,9 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
 }
 
 
-  test('dist/robots.txt declares canonical www sitemap and protects /admin and /api/', () => {
+  test('dist/robots.txt declares approved non-WWW sitemap and protects /admin and /api/', () => {
     const robots = fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf8');
-    assert.ok(robots.includes('Sitemap: https://www.ajithgrowth.com/sitemap.xml'), 'robots.txt must declare www sitemap');
+    assert.ok(robots.includes('Sitemap: https://ajithgrowth.com/sitemap.xml'), 'robots.txt must declare approved non-WWW sitemap');
     assert.ok(robots.includes('Disallow: /admin'), 'robots.txt must disallow /admin');
     assert.ok(robots.includes('Disallow: /api/'), 'robots.txt must disallow /api/');
   });
@@ -277,6 +277,15 @@ if (fs.existsSync(path.join(distDir, 'index.html'))) {
     assert.ok(conHtml.includes('/insights/google-ads-residential-construction-cost-per-lead'));
     assert.ok(conHtml.includes('/insights/high-ticket-remodeling-landing-page-architecture'));
     assert.ok(conHtml.includes('href="/about"'));
+  });
+
+
+  test('Option 1 approval: DEFAULT_SITE_URL is https://ajithgrowth.com and built canonicals match non-WWW', () => {
+    assert.equal(DEFAULT_SITE_URL, 'https://ajithgrowth.com');
+    const homeHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    assert.ok(homeHtml.includes('<link rel="canonical" href="https://ajithgrowth.com" />'));
+    const sm = fs.readFileSync(path.join(distDir, 'sitemap-static.xml'), 'utf8');
+    assert.ok(!sm.includes('www.ajithgrowth.com'), 'sitemap must not contain www URLs');
   });
 
 console.log(`\nAll ${passed} SEO verification tests passed.`);

@@ -218,8 +218,8 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
           '@id': SCHEMA_IDS.organization,
         },
         areaServed: {
-          '@type': 'Country',
-          name: siteConfig.address.countryName,
+          '@type': 'Place',
+          name: 'India and International (Remote Consulting)',
         },
         audience: {
           '@type': 'Audience',
@@ -257,8 +257,8 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
         url: normalizeUrl(`/services#${svc.id}`, baseUrl),
         provider: { '@id': SCHEMA_IDS.organization },
         areaServed: {
-          '@type': 'Country',
-          name: siteConfig.address.countryName,
+          '@type': 'Place',
+          name: 'India and International (Remote Consulting)',
         },
         audience: {
           '@type': 'Audience',
@@ -294,8 +294,8 @@ export function buildPageSchemaGraph(input: PageSchemaInput): Record<string, any
         url: normalizeUrl(`/services#${svc.id}`, baseUrl),
         provider: { '@id': SCHEMA_IDS.organization },
         areaServed: {
-          '@type': 'Country',
-          name: siteConfig.address.countryName,
+          '@type': 'Place',
+          name: 'India and International (Remote Consulting)',
         },
         audience: {
           '@type': 'Audience',

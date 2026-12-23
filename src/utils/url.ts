@@ -6,7 +6,7 @@
  * malformed URLs.
  */
 
-export const DEFAULT_SITE_URL = 'https://www.ajithgrowth.com';
+export const DEFAULT_SITE_URL = 'https://ajithgrowth.com';
 
 const CONTROL_AND_WHITESPACE_RE = /[\u0000-\u001F\u007F\s]+/g;
 const LITERAL_ESCAPED_CTRL_RE = /\\+[rnt]/gi;
